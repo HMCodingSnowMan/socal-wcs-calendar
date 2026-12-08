@@ -3,7 +3,8 @@
  *
  * Vercel serverless function. Reads the public SoCal WCS Google Calendar with
  * the Calendar API v3 and returns a trimmed, parsed list of events. The API key
- * lives in process.env.GOOGLE_API_KEY and never reaches the browser.
+ * lives in process.env.socalwcscalendar (GOOGLE_API_KEY also works) and never
+ * reaches the browser.
  *
  * `start` and `end` are inclusive calendar dates in Los Angeles time.
  *
@@ -262,9 +263,9 @@ module.exports = async function handler(req, res) {
     return send(res, 400, { error: `Date range is limited to ${MAX_RANGE_DAYS} days.` }, "no-store");
   }
 
-  const apiKey = process.env.GOOGLE_API_KEY;
+  const apiKey = process.env.socalwcscalendar || process.env.GOOGLE_API_KEY;
   if (!apiKey) {
-    console.error("GOOGLE_API_KEY is not set");
+    console.error("socalwcscalendar (Google API key) is not set");
     return send(res, 502, { error: "The calendar isn't configured yet." }, "no-store");
   }
 

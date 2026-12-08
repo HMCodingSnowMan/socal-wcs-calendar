@@ -30,7 +30,7 @@ Google Calendar  ->  /api/events (Vercel function)  ->  script.js  ->  page
 2. `script.js` asks `/api/events?start=YYYY-MM-DD&end=YYYY-MM-DD` for the week
    or month on screen (dates are inclusive, in Los Angeles time).
 3. `api/events.js` calls the Google Calendar API v3 with the server-side
-   `GOOGLE_API_KEY`, expands recurring events, and returns trimmed JSON. The
+   `socalwcscalendar`, expands recurring events, and returns trimmed JSON. The
    key never reaches the browser.
 4. Vercel's CDN caches each response for 5 minutes and can serve a stale copy
    for 10 more while it refreshes, so calendar edits show up within about
@@ -98,7 +98,7 @@ attribute in `index.html`. Remove it to show them again.
    Calendar API. Leave application restrictions at **None**, because the key
    is used from Vercel's servers, not a browser.
 5. In Vercel, open the project → Settings → Environment Variables and add
-   `GOOGLE_API_KEY` for Production (and Preview if you use preview deploys).
+   `socalwcscalendar` (case-sensitive) with the key as its value, for Production (and Preview if you use preview deploys).
 6. Redeploy so the function picks up the variable.
 
 The calendar itself must stay public ("Make available to public" in Google
@@ -139,7 +139,7 @@ the error message. Use the [Vercel CLI](https://vercel.com/docs/cli):
 ```sh
 npm i -g vercel
 vercel link            # once, connects the folder to the Vercel project
-vercel env pull        # writes GOOGLE_API_KEY to .env.local (git-ignored)
+vercel env pull        # writes socalwcscalendar to .env.local (git-ignored)
 vercel dev
 ```
 
@@ -150,5 +150,5 @@ Then open http://localhost:3000.
 The site is hosted on Vercel and deploys from the GitHub repo's `main`
 branch. There's no build command, and the output directory is the repo root.
 Vercel picks up `api/events.js` as a serverless function automatically.
-`GOOGLE_API_KEY` must be set in the project's environment variables (see
+`socalwcscalendar` must be set in the project's environment variables (see
 above).
