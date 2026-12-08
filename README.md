@@ -8,23 +8,102 @@ Instagram bio link.
 
 ## How it works
 
-It's a static site: plain HTML, CSS, and JavaScript, with no framework and no
-build step.
+Plain HTML, CSS, and JavaScript with no framework and no build step, plus one
+Vercel serverless function for the event data.
 
-| File                 | What it does                                              |
-| -------------------- | --------------------------------------------------------- |
-| `index.html`         | Page structure: header, buttons, calendar, highlights     |
-| `styles.css`         | Mobile-first styles with automatic light/dark mode        |
-| `script.js`          | Loads the calendar embed and renders the highlights       |
-| `data/highlights.js` | Hand-edited list of upcoming highlights                   |
+| File                 | What it does                                                 |
+| -------------------- | ------------------------------------------------------------ |
+| `index.html`         | Page structure: header, buttons, calendar, highlights        |
+| `styles.css`         | Mobile-first styles with automatic light/dark mode           |
+| `script.js`          | Week and month views, filters, and the (hidden) highlights   |
+| `api/events.js`      | Serverless function that reads Google Calendar               |
+| `data/highlights.js` | Hand-edited list of upcoming highlights                      |
 
-**Weekly events** come from a public Google Calendar embedded in an iframe.
-Add or edit events in Google Calendar and the site picks them up. You don't
-need to touch the code. On screens narrower than 640px the embed switches to
-agenda mode, because the month grid is unreadable on a phone.
+### Data flow
+
+```
+Google Calendar  ->  /api/events (Vercel function)  ->  script.js  ->  page
+```
+
+1. Events live in a public Google Calendar. Add or edit them there and the
+   site picks them up. You don't need to touch the code.
+2. `script.js` asks `/api/events?start=YYYY-MM-DD&end=YYYY-MM-DD` for the week
+   or month on screen (dates are inclusive, in Los Angeles time).
+3. `api/events.js` calls the Google Calendar API v3 with the server-side
+   `GOOGLE_API_KEY`, expands recurring events, and returns trimmed JSON. The
+   key never reaches the browser.
+4. Vercel's CDN caches each response for 5 minutes and can serve a stale copy
+   for 10 more while it refreshes, so calendar edits show up within about
+   5 to 15 minutes.
+
+If the API fails, the page shows a link to the public Google Calendar instead.
+
+### Event format in Google Calendar
+
+- **Title:** `Event name | City`. The part after ` | ` is shown as the city.
+- **Location:** the full address. The text before the first comma is shown as
+  the venue, and the whole address is used for the Directions link.
+- **Description:** an optional first line as a note, then labeled lines:
+
+```
+Great weekly social with a live DJ!
+Classes: 7:00 Beginner; 8:00 Intermediate
+Social: 8:30 – 11:30
+Teaching: Jane & John      (or "Hosting:")
+DJ: Mike
+Info: https://example.com
+Tags: Valley, Weekly, Beginner Friendly
+```
+
+`Class:` works like `Classes:`. Separate multiple class times with `;`.
+`Source:` and `Locked:` lines are for your own notes. They're never sent to
+the browser.
+
+**Tags** drive filtering and colors:
+
+| Tag                                | Effect                               |
+| ---------------------------------- | ------------------------------------ |
+| `LA`, `Valley`, `OC`, `SD`, `Oceanside` | Area filter chips               |
+| `Convention` or `Conventions`      | Conventions chip, orange, pill       |
+| `Online`                           | Online chip only (hidden from "All") |
+| `Spotlight`, `Special Night`       | Purple, pill                         |
+| `Workshop`                         | Green                                |
+| `Beginner Friendly`                | Pill                                 |
+| `Weekly` (or no type tag)          | Blue                                 |
+
+Tags aren't case sensitive.
+
+### Views
+
+- **Week** (default under 768px wide): Monday to Sunday, grouped by day. Tap
+  a card for the note, class times, Directions, Info, and Add to Google
+  Calendar.
+- **Month** (default on desktop): a grid with up to three event titles a day
+  (colored dots on phones). Click a day to jump to that week.
+
+The selected filter chip is remembered in `localStorage`.
 
 **Highlights** ("Coming up this quarter" and "Save the dates") come from
-`data/highlights.js`.
+`data/highlights.js`. Both sections are currently hidden with the `hidden`
+attribute in `index.html`. Remove it to show them again.
+
+## Google API key setup
+
+1. In the [Google Cloud Console](https://console.cloud.google.com/), create
+   or pick a project.
+2. Enable the **Google Calendar API** (APIs & Services → Library).
+3. Create an API key (APIs & Services → Credentials → Create credentials →
+   API key).
+4. Restrict the key: under **API restrictions**, allow only the Google
+   Calendar API. Leave application restrictions at **None**, because the key
+   is used from Vercel's servers, not a browser.
+5. In Vercel, open the project → Settings → Environment Variables and add
+   `GOOGLE_API_KEY` for Production (and Preview if you use preview deploys).
+6. Redeploy so the function picks up the variable.
+
+The calendar itself must stay public ("Make available to public" in Google
+Calendar's sharing settings), since an API key can only read public
+calendars.
 
 ## Updating highlights
 
@@ -54,10 +133,22 @@ Commit and push the change. Vercel redeploys automatically.
 
 ## Running locally
 
-Open `index.html` in a browser. No server is needed.
+The calendar needs the API function, so opening `index.html` directly shows
+the error message. Use the [Vercel CLI](https://vercel.com/docs/cli):
+
+```sh
+npm i -g vercel
+vercel link            # once, connects the folder to the Vercel project
+vercel env pull        # writes GOOGLE_API_KEY to .env.local (git-ignored)
+vercel dev
+```
+
+Then open http://localhost:3000.
 
 ## Deploying
 
-The site is hosted on Vercel as a static project that deploys from the GitHub
-repo's `main` branch. There's no build command, and the output directory is
-the repo root.
+The site is hosted on Vercel and deploys from the GitHub repo's `main`
+branch. There's no build command, and the output directory is the repo root.
+Vercel picks up `api/events.js` as a serverless function automatically.
+`GOOGLE_API_KEY` must be set in the project's environment variables (see
+above).

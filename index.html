@@ -31,15 +31,35 @@
 
   <main>
     <section class="section" aria-labelledby="calendar-heading">
-      <h2 id="calendar-heading" class="visually-hidden">Calendar</h2>
-      <div class="calendar-frame" id="calendar-frame">
-        <noscript>
-          <iframe
-            title="SoCal WCS Calendar"
-            src="https://calendar.google.com/calendar/embed?src=9132e0850ab892ff06a655c08f1d0099baaf05ec1ed99163a699ecba077c1bea%40group.calendar.google.com&amp;ctz=America%2FLos_Angeles&amp;showPrint=0&amp;showCalendars=0&amp;showTabs=0&amp;mode=AGENDA"
-            loading="lazy"></iframe>
-        </noscript>
+      <h2 id="calendar-heading" class="visually-hidden">Dance calendar</h2>
+
+      <div class="cal" id="cal" hidden>
+        <div class="view-toggle" role="group" aria-label="Calendar view">
+          <button type="button" class="view-btn" data-view="week" aria-pressed="true">Week</button>
+          <button type="button" class="view-btn" data-view="month" aria-pressed="false">Month</button>
+        </div>
+
+        <div class="cal-nav">
+          <button type="button" class="nav-btn" id="cal-prev" aria-label="Previous week">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <p class="cal-label" id="cal-label" aria-live="polite"></p>
+          <button type="button" class="nav-btn" id="cal-next" aria-label="Next week">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+
+        <div class="filters" id="cal-filters" role="group" aria-label="Filter by area"></div>
+
+        <div class="cal-body" id="cal-body"></div>
       </div>
+
+      <noscript>
+        <p class="empty">
+          The calendar needs JavaScript.
+          <a href="https://calendar.google.com/calendar/embed?src=9132e0850ab892ff06a655c08f1d0099baaf05ec1ed99163a699ecba077c1bea%40group.calendar.google.com&amp;ctz=America%2FLos_Angeles" target="_blank" rel="noopener">View it on Google Calendar</a>.
+        </p>
+      </noscript>
     </section>
 
     <!-- Highlights sections hidden for now; remove `hidden` to show again. -->

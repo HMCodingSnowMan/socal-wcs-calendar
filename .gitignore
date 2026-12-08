@@ -1,1 +1,6 @@
 prompts/
+
+# Local secrets (GOOGLE_API_KEY) and Vercel CLI state
+.env
+.env*.local
+.vercel/

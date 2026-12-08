@@ -1,44 +1,630 @@
 (function () {
   "use strict";
 
-  // ---- Google Calendar embed --------------------------------------------
+  // ==== Calendar ===========================================================
 
-  var CALENDAR_BASE =
-    "https://calendar.google.com/calendar/embed" +
-    "?src=9132e0850ab892ff06a655c08f1d0099baaf05ec1ed99163a699ecba077c1bea%40group.calendar.google.com" +
-    "&ctz=America%2FLos_Angeles" +
-    "&showPrint=0&showCalendars=0&showTabs=0";
+  var CALENDAR_ID =
+    "9132e0850ab892ff06a655c08f1d0099baaf05ec1ed99163a699ecba077c1bea@group.calendar.google.com";
+  var PUBLIC_CALENDAR_URL =
+    "https://calendar.google.com/calendar/embed?src=" +
+    encodeURIComponent(CALENDAR_ID) +
+    "&ctz=America%2FLos_Angeles";
+  var TIME_ZONE = "America/Los_Angeles";
+  var FILTER_KEY = "socalwcs.filter";
+  var EMPTY_TEXT = "No dances listed for this week yet. Check back Sunday.";
 
-  // Under 640px the month grid is unreadable, so use agenda mode.
-  var phoneQuery = window.matchMedia("(max-width: 639px)");
+  var FILTERS = [
+    { id: "all", label: "All" },
+    { id: "la", label: "LA" },
+    { id: "valley", label: "Valley" },
+    { id: "oc", label: "OC" },
+    { id: "sd", label: "SD" },
+    { id: "oceanside", label: "Oceanside" },
+    { id: "convention", label: "Conventions" },
+    { id: "online", label: "Online" }
+  ];
 
-  function calendarUrl() {
-    return phoneQuery.matches ? CALENDAR_BASE + "&mode=AGENDA" : CALENDAR_BASE;
+  // Tag -> pill label, shown on cards when the event has the tag.
+  var PILLS = [
+    { tag: "spotlight", label: "Spotlight" },
+    { tag: "specialnight", label: "Special Night" },
+    { tag: "convention", label: "Convention" },
+    { tag: "beginnerfriendly", label: "Beginner Friendly" }
+  ];
+
+  var desktopQuery = window.matchMedia("(min-width: 768px)");
+  var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  var root = document.getElementById("cal");
+  if (!root) return;
+
+  var els = {
+    body: document.getElementById("cal-body"),
+    label: document.getElementById("cal-label"),
+    prev: document.getElementById("cal-prev"),
+    next: document.getElementById("cal-next"),
+    filters: document.getElementById("cal-filters"),
+    viewButtons: root.querySelectorAll(".view-btn")
+  };
+
+  // ---- Small helpers -----------------------------------------------------
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
   }
 
-  function renderCalendar() {
-    var frame = document.getElementById("calendar-frame");
-    if (!frame) return;
+  // Dates are "YYYY-MM-DD" strings. Math is done in UTC so DST and the
+  // viewer's own time zone never shift a day.
+  function toDate(ymd) {
+    var p = ymd.split("-");
+    return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+  }
 
-    var iframe = frame.querySelector("iframe");
-    if (!iframe) {
-      iframe = document.createElement("iframe");
-      iframe.title = "SoCal WCS Calendar";
-      frame.appendChild(iframe);
+  function toYmd(date) {
+    return date.toISOString().slice(0, 10);
+  }
+
+  function addDays(ymd, days) {
+    var d = toDate(ymd);
+    d.setUTCDate(d.getUTCDate() + days);
+    return toYmd(d);
+  }
+
+  function mondayOf(ymd) {
+    var weekday = (toDate(ymd).getUTCDay() + 6) % 7; // Monday = 0
+    return addDays(ymd, -weekday);
+  }
+
+  function fmt(ymd, options) {
+    options.timeZone = "UTC";
+    return toDate(ymd).toLocaleDateString("en-US", options);
+  }
+
+  // Today's date in Los Angeles, whatever the visitor's time zone.
+  function todayLa() {
+    var p = {};
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: TIME_ZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    })
+      .formatToParts(new Date())
+      .forEach(function (part) {
+        p[part.type] = part.value;
+      });
+    return p.year + "-" + p.month + "-" + p.day;
+  }
+
+  // "19:30" -> "7:30 PM"
+  function clock(hhmm) {
+    var h = +hhmm.slice(0, 2);
+    var m = hhmm.slice(3, 5);
+    var suffix = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return h + ":" + m + " " + suffix;
+  }
+
+  // First time in free text: "7:00 Beginner, 8:00 Int" -> "7:00"
+  function firstTime(text) {
+    var m = /\b(\d{1,2}(?::\d{2})?)\s*(am|pm)?\b/i.exec(text || "");
+    return m ? m[1] + (m[2] ? " " + m[2].toUpperCase() : "") : null;
+  }
+
+  // "Conventions" -> "convention", "Beginner Friendly" -> "beginnerfriendly"
+  function normTag(tag) {
+    var t = String(tag).toLowerCase().replace(/[^a-z0-9]/g, "");
+    return t.length > 3 && /s$/.test(t) ? t.slice(0, -1) : t;
+  }
+
+  function hasTag(ev, tag) {
+    return ev.normTags.indexOf(tag) !== -1;
+  }
+
+  function rangeLabel(first, last, includeWeekday) {
+    var opts = includeWeekday
+      ? { weekday: "short", month: "short", day: "numeric" }
+      : { month: "short", day: "numeric" };
+    if (first === last) return fmt(first, opts);
+    var sameMonth = first.slice(0, 7) === last.slice(0, 7);
+    var end = sameMonth && !includeWeekday ? fmt(last, { day: "numeric" }) : fmt(last, opts);
+    return fmt(first, opts) + " – " + end;
+  }
+
+  // ---- Data --------------------------------------------------------------
+
+  var cache = {};
+
+  function enrich(ev) {
+    ev.normTags = (ev.tags || []).map(normTag);
+    ev.firstDay = ev.allDay ? ev.start : ev.start.slice(0, 10);
+    // All-day end dates are exclusive. Timed events sit on their start day.
+    ev.lastDay = ev.allDay ? addDays(ev.end, -1) : ev.firstDay;
+    if (ev.lastDay < ev.firstDay) ev.lastDay = ev.firstDay;
+
+    if (hasTag(ev, "spotlight") || hasTag(ev, "specialnight")) ev.type = "special";
+    else if (hasTag(ev, "convention")) ev.type = "convention";
+    else if (hasTag(ev, "workshop") || hasTag(ev, "online")) ev.type = "workshop";
+    else ev.type = "weekly";
+    return ev;
+  }
+
+  function loadRange(start, end) {
+    var key = start + "|" + end;
+    if (!cache[key]) {
+      cache[key] = fetch("/api/events?start=" + start + "&end=" + end)
+        .then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        })
+        .then(function (data) {
+          return (data.events || []).map(enrich);
+        })
+        .catch(function (err) {
+          delete cache[key]; // allow a retry
+          throw err;
+        });
+    }
+    return cache[key];
+  }
+
+  // ---- State -------------------------------------------------------------
+
+  var today = todayLa();
+
+  function readFilter() {
+    try {
+      var saved = window.localStorage.getItem(FILTER_KEY);
+      for (var i = 0; i < FILTERS.length; i++) {
+        if (FILTERS[i].id === saved) return saved;
+      }
+    } catch (e) {
+      /* storage blocked */
+    }
+    return "all";
+  }
+
+  function saveFilter(id) {
+    try {
+      window.localStorage.setItem(FILTER_KEY, id);
+    } catch (e) {
+      /* storage blocked */
+    }
+  }
+
+  var state = {
+    view: desktopQuery.matches ? "month" : "week",
+    weekStart: mondayOf(today),
+    month: today.slice(0, 7) + "-01",
+    filter: readFilter(),
+    scrollTo: null
+  };
+  var renderId = 0;
+
+  function matchesFilter(ev) {
+    if (state.filter === "all") return !hasTag(ev, "online");
+    return hasTag(ev, state.filter);
+  }
+
+  // ---- Shared UI ---------------------------------------------------------
+
+  function renderToolbar() {
+    for (var i = 0; i < els.viewButtons.length; i++) {
+      var btn = els.viewButtons[i];
+      btn.setAttribute("aria-pressed", String(btn.getAttribute("data-view") === state.view));
     }
 
-    var url = calendarUrl();
-    if (iframe.getAttribute("src") !== url) iframe.setAttribute("src", url);
+    var noun = state.view === "week" ? "week" : "month";
+    els.prev.setAttribute("aria-label", "Previous " + noun);
+    els.next.setAttribute("aria-label", "Next " + noun);
+
+    if (state.view === "week") {
+      var last = addDays(state.weekStart, 6);
+      var label = rangeLabel(state.weekStart, last, false);
+      if (last.slice(0, 4) !== today.slice(0, 4)) label += ", " + last.slice(0, 4);
+      els.label.textContent = label;
+    } else {
+      els.label.textContent = fmt(state.month, { month: "long", year: "numeric" });
+    }
   }
 
-  // Swap modes when crossing the breakpoint (rotation, window resize).
-  if (phoneQuery.addEventListener) {
-    phoneQuery.addEventListener("change", renderCalendar);
-  } else if (phoneQuery.addListener) {
-    phoneQuery.addListener(renderCalendar);
+  function renderFilters() {
+    els.filters.textContent = "";
+    FILTERS.forEach(function (f) {
+      var btn = el("button", "chip-btn", f.label);
+      btn.type = "button";
+      btn.setAttribute("data-filter", f.id);
+      btn.setAttribute("aria-pressed", String(f.id === state.filter));
+      els.filters.appendChild(btn);
+    });
   }
 
-  // ---- Highlights --------------------------------------------------------
+  function showStatus(text, className) {
+    els.body.textContent = "";
+    var p = el("p", "cal-status" + (className ? " " + className : ""), text);
+    p.setAttribute("role", "status");
+    els.body.appendChild(p);
+    return p;
+  }
+
+  function showError() {
+    var p = showStatus("We couldn't load the dance calendar right now. ", "cal-error");
+    p.setAttribute("role", "alert");
+    var a = el("a", null, "View it on Google Calendar");
+    a.href = PUBLIC_CALENDAR_URL;
+    a.target = "_blank";
+    a.rel = "noopener";
+    p.appendChild(a);
+    p.appendChild(document.createTextNode(" instead."));
+  }
+
+  function render() {
+    renderToolbar();
+    var id = ++renderId;
+    var start, end;
+
+    if (state.view === "week") {
+      start = state.weekStart;
+      end = addDays(start, 6);
+    } else {
+      start = mondayOf(state.month);
+      var monthEnd = addDays(addDays(state.month, 32).slice(0, 7) + "-01", -1);
+      end = addDays(mondayOf(monthEnd), 6);
+    }
+
+    els.body.setAttribute("aria-busy", "true");
+    var loading = window.setTimeout(function () {
+      if (id === renderId) showStatus("Loading dances…", "cal-loading");
+    }, 120);
+
+    loadRange(start, end).then(
+      function (events) {
+        if (id !== renderId) return;
+        window.clearTimeout(loading);
+        els.body.removeAttribute("aria-busy");
+        var visible = events.filter(matchesFilter);
+        if (state.view === "week") renderWeek(visible, start, end);
+        else renderMonth(visible, start, end);
+      },
+      function () {
+        if (id !== renderId) return;
+        window.clearTimeout(loading);
+        els.body.removeAttribute("aria-busy");
+        showError();
+      }
+    );
+  }
+
+  // ---- Week view ---------------------------------------------------------
+
+  function byTime(a, b) {
+    if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+    return a.start < b.start ? -1 : a.start > b.start ? 1 : 0;
+  }
+
+  function renderWeek(events, start, end) {
+    els.body.textContent = "";
+
+    // Multi-day events show once, on their first day inside this week.
+    var days = {};
+    events.forEach(function (ev) {
+      if (ev.lastDay < start || ev.firstDay > end) return;
+      var day = ev.firstDay < start ? start : ev.firstDay;
+      (days[day] = days[day] || []).push(ev);
+    });
+
+    var keys = Object.keys(days).sort();
+    if (!keys.length) {
+      showStatus(EMPTY_TEXT, "empty");
+      state.scrollTo = null;
+      return;
+    }
+
+    var list = el("div", "week");
+    keys.forEach(function (day) {
+      var section = el("section", "day");
+      section.id = "day-" + day;
+      var heading = el("h3", "day-heading", fmt(day, { weekday: "long", month: "short", day: "numeric" }));
+      if (day === today) heading.appendChild(el("span", "today-tag", "Today"));
+      section.appendChild(heading);
+      days[day].sort(byTime).forEach(function (ev) {
+        section.appendChild(eventCard(ev));
+      });
+      list.appendChild(section);
+    });
+    els.body.appendChild(list);
+
+    if (state.scrollTo) {
+      // Scroll to that day, or the next day that has events.
+      var target = null;
+      for (var i = 0; i < keys.length && !target; i++) {
+        if (keys[i] >= state.scrollTo) target = document.getElementById("day-" + keys[i]);
+      }
+      state.scrollTo = null;
+      (target || list).scrollIntoView({ block: "start", behavior: reducedMotion.matches ? "auto" : "smooth" });
+    }
+  }
+
+  function timeLine(ev) {
+    var parts = [];
+    if (ev.allDay) {
+      parts.push(ev.firstDay === ev.lastDay ? "All day" : rangeLabel(ev.firstDay, ev.lastDay, true));
+    }
+    var classTime = firstTime(ev.classes);
+    var socialTime = firstTime(ev.social);
+    if (classTime) parts.push("Classes " + classTime);
+    if (socialTime) parts.push("Social " + socialTime);
+    if (!ev.allDay && !classTime && !socialTime) {
+      var startClock = clock(ev.start.slice(11, 16));
+      var endClock = clock(ev.end.slice(11, 16));
+      parts.push(startClock === endClock ? startClock : startClock + " – " + endClock);
+    }
+    return parts.join(" · ");
+  }
+
+  function peopleLine(ev) {
+    var parts = [];
+    if (ev.teaching) parts.push(ev.teaching);
+    if (ev.dj) parts.push(/^dj\b/i.test(ev.dj) ? ev.dj : "DJ " + ev.dj);
+    return parts.join(" · ");
+  }
+
+  function pinIcon() {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "16");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "pin");
+    var path = document.createElementNS(ns, "path");
+    path.setAttribute("d", "M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12zm0-9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z");
+    path.setAttribute("fill", "currentColor");
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function compact(ymdOrIso) {
+    return ymdOrIso.replace(/[-:]/g, "");
+  }
+
+  function googleCalendarLink(ev) {
+    var dates = ev.allDay
+      ? compact(ev.start) + "/" + compact(ev.end)
+      : compact(ev.start.slice(0, 19)) + "/" + compact(ev.end.slice(0, 19));
+    var details = [ev.note, ev.classes && "Classes: " + ev.classes, ev.social && "Social: " + ev.social,
+      ev.teaching && "Teaching: " + ev.teaching, ev.dj && "DJ: " + ev.dj, ev.info]
+      .filter(Boolean)
+      .join("\n");
+    var params = [
+      "action=TEMPLATE",
+      "text=" + encodeURIComponent(ev.title + (ev.city ? " | " + ev.city : "")),
+      "dates=" + dates,
+      "ctz=" + encodeURIComponent(TIME_ZONE)
+    ];
+    if (details) params.push("details=" + encodeURIComponent(details));
+    if (ev.location) params.push("location=" + encodeURIComponent(ev.location));
+    return "https://calendar.google.com/calendar/render?" + params.join("&");
+  }
+
+  function linkButton(text, href) {
+    var a = el("a", "detail-link", text);
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener";
+    return a;
+  }
+
+  var cardCount = 0;
+
+  function eventCard(ev) {
+    var card = el("article", "event type-" + ev.type);
+    var detailsId = "event-details-" + ++cardCount;
+
+    var summary = el("button", "event-summary");
+    summary.type = "button";
+    summary.setAttribute("aria-expanded", "false");
+    summary.setAttribute("aria-controls", detailsId);
+
+    var top = el("span", "event-top");
+    top.appendChild(el("span", "event-title", ev.title));
+    PILLS.forEach(function (p) {
+      if (hasTag(ev, p.tag)) top.appendChild(el("span", "pill pill-" + p.tag, p.label));
+    });
+    summary.appendChild(top);
+
+    var place = [ev.venue || ev.location, ev.city].filter(Boolean).join(", ");
+    if (place) {
+      var where = el("span", "event-line event-place");
+      where.appendChild(pinIcon());
+      where.appendChild(el("span", null, place));
+      summary.appendChild(where);
+    }
+
+    var when = timeLine(ev);
+    if (when) summary.appendChild(el("span", "event-line event-time", when));
+
+    var people = peopleLine(ev);
+    if (people) summary.appendChild(el("span", "event-line event-people", people));
+
+    var chevron = el("span", "chevron");
+    chevron.setAttribute("aria-hidden", "true");
+    summary.appendChild(chevron);
+    card.appendChild(summary);
+
+    // Details, built on first open.
+    var details = el("div", "event-details");
+    details.id = detailsId;
+    details.hidden = true;
+    card.appendChild(details);
+
+    summary.addEventListener("click", function () {
+      var open = summary.getAttribute("aria-expanded") === "true";
+      if (!open && !details.firstChild) fillDetails(details, ev);
+      summary.setAttribute("aria-expanded", String(!open));
+      details.hidden = open;
+      card.classList.toggle("is-open", !open);
+    });
+
+    return card;
+  }
+
+  function fillDetails(box, ev) {
+    if (ev.note) box.appendChild(el("p", "detail-note", ev.note));
+
+    var rows = [
+      ["Classes", ev.classes],
+      ["Social", ev.social]
+    ];
+    var hasRows = rows.some(function (r) { return r[1]; });
+    if (hasRows) {
+      var dl = el("dl", "detail-rows");
+      rows.forEach(function (r) {
+        if (!r[1]) return;
+        dl.appendChild(el("dt", null, r[0]));
+        var dd = el("dd");
+        r[1].split(/\s*;\s*/).forEach(function (part, i) {
+          if (i) dd.appendChild(el("br"));
+          dd.appendChild(document.createTextNode(part));
+        });
+        dl.appendChild(dd);
+      });
+      box.appendChild(dl);
+    }
+
+    var links = el("div", "detail-links");
+    if (ev.location) {
+      links.appendChild(linkButton("Directions",
+        "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(ev.location)));
+    }
+    if (ev.info) links.appendChild(linkButton("Info", ev.info));
+    links.appendChild(linkButton("Add to Google Calendar", googleCalendarLink(ev)));
+    box.appendChild(links);
+  }
+
+  // ---- Month view --------------------------------------------------------
+
+  var WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  var MAX_CHIPS = 3;
+
+  function renderMonth(events, start, end) {
+    els.body.textContent = "";
+
+    var byDay = {};
+    events.forEach(function (ev) {
+      var day = ev.firstDay < start ? start : ev.firstDay;
+      var last = ev.lastDay > end ? end : ev.lastDay;
+      for (; day <= last; day = addDays(day, 1)) {
+        (byDay[day] = byDay[day] || []).push(ev);
+      }
+    });
+
+    var grid = el("div", "month");
+    grid.setAttribute("role", "group");
+    grid.setAttribute("aria-label", fmt(state.month, { month: "long", year: "numeric" }));
+
+    WEEKDAYS.forEach(function (name) {
+      var head = el("div", "month-weekday", name);
+      head.setAttribute("aria-hidden", "true");
+      grid.appendChild(head);
+    });
+
+    var monthKey = state.month.slice(0, 7);
+    for (var day = start; day <= end; day = addDays(day, 1)) {
+      var list = (byDay[day] || []).sort(byTime);
+      var cell = el("button", "month-day");
+      cell.type = "button";
+      cell.setAttribute("data-day", day);
+      if (day.slice(0, 7) !== monthKey) cell.classList.add("is-outside");
+      if (day === today) {
+        cell.classList.add("is-today");
+        cell.setAttribute("aria-current", "date");
+      }
+
+      var count = list.length;
+      cell.setAttribute(
+        "aria-label",
+        fmt(day, { weekday: "long", month: "long", day: "numeric" }) +
+          (count ? ", " + count + (count === 1 ? " dance" : " dances") : ", no dances") +
+          ". Show week."
+      );
+
+      cell.appendChild(el("span", "month-num", String(+day.slice(8))));
+
+      if (count) {
+        var chips = el("span", "month-chips");
+        chips.setAttribute("aria-hidden", "true");
+        list.slice(0, MAX_CHIPS).forEach(function (ev) {
+          var chip = el("span", "month-chip type-" + ev.type);
+          chip.appendChild(el("span", "month-chip-label", ev.title));
+          chips.appendChild(chip);
+        });
+        if (count > MAX_CHIPS) chips.appendChild(el("span", "month-more", "+" + (count - MAX_CHIPS) + " more"));
+        cell.appendChild(chips);
+      }
+
+      grid.appendChild(cell);
+    }
+
+    els.body.appendChild(grid);
+  }
+
+  // ---- Events ------------------------------------------------------------
+
+  root.addEventListener("click", function (e) {
+    var target = e.target.closest ? e.target.closest("button") : null;
+    if (!target || !root.contains(target)) return;
+
+    var view = target.getAttribute("data-view");
+    if (view) {
+      if (view !== state.view) {
+        state.view = view;
+        render();
+      }
+      return;
+    }
+
+    var filter = target.getAttribute("data-filter");
+    if (filter) {
+      if (filter !== state.filter) {
+        state.filter = filter;
+        saveFilter(filter);
+        renderFilters();
+        render();
+      }
+      return;
+    }
+
+    var day = target.getAttribute("data-day");
+    if (day) {
+      state.view = "week";
+      state.weekStart = mondayOf(day);
+      state.scrollTo = day;
+      render();
+      return;
+    }
+
+    if (target === els.prev || target === els.next) {
+      var step = target === els.prev ? -1 : 1;
+      if (state.view === "week") {
+        state.weekStart = addDays(state.weekStart, 7 * step);
+      } else {
+        var d = toDate(state.month);
+        d.setUTCMonth(d.getUTCMonth() + step);
+        state.month = toYmd(d);
+      }
+      render();
+    }
+  });
+
+  root.hidden = false;
+  renderFilters();
+  render();
+
+  // ==== Highlights (sections are hidden in index.html for now) ============
 
   // Dates are "YYYY-MM-DD". Parse as a local calendar date (no time zone shift).
   function parseDate(value) {
@@ -65,23 +651,16 @@
   // sorted soonest first.
   function entriesFor(tag) {
     var all = Array.isArray(window.HIGHLIGHTS) ? window.HIGHLIGHTS : [];
-    var today = startOfToday();
+    var todayStart = startOfToday();
     return all
       .filter(function (e) {
         if (!e || e.tag !== tag || !e.date) return false;
         var last = parseDate(e.endDate || e.date);
-        return last >= today;
+        return last >= todayStart;
       })
       .sort(function (a, b) {
         return parseDate(a.date) - parseDate(b.date);
       });
-  }
-
-  function el(tag, className, text) {
-    var node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text != null) node.textContent = text;
-    return node;
   }
 
   function renderQuarter() {
@@ -129,7 +708,6 @@
     });
   }
 
-  renderCalendar();
   renderQuarter();
   renderYear();
 })();
