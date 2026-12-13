@@ -78,6 +78,10 @@
     return addDays(ymd, -weekday);
   }
 
+  function sundayOf(ymd) {
+    return addDays(ymd, -toDate(ymd).getUTCDay()); // Sunday = 0
+  }
+
   function fmt(ymd, options) {
     options.timeZone = "UTC";
     return toDate(ymd).toLocaleDateString("en-US", options);
@@ -262,6 +266,7 @@
   }
 
   function render() {
+    closePopover(false);
     renderToolbar();
     var id = ++renderId;
     var start, end;
@@ -270,9 +275,9 @@
       start = state.weekStart;
       end = addDays(start, 6);
     } else {
-      start = mondayOf(state.month);
+      start = sundayOf(state.month);
       var monthEnd = addDays(addDays(state.month, 32).slice(0, 7) + "-01", -1);
-      end = addDays(mondayOf(monthEnd), 6);
+      end = addDays(sundayOf(monthEnd), 6);
     }
 
     els.body.setAttribute("aria-busy", "true");
@@ -507,76 +512,318 @@
 
   // ---- Month view --------------------------------------------------------
 
-  var WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  var MAX_CHIPS = 3;
+  var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var MAX_LINES = 5; // lines per day on wider screens, "+N more" included
+  var MAX_LANES = MAX_LINES - 1; // bar lanes; the last line is kept for "+N more"
+  var MAX_DOTS = 3; // dots per day on phones
+
+  var popover = null; // { box, day, opener }
+
+  // "19:30" -> "7:30p", "19:00" -> "7p"
+  function shortClock(hhmm) {
+    var h = +hhmm.slice(0, 2);
+    var m = hhmm.slice(3, 5);
+    var suffix = h >= 12 ? "p" : "a";
+    h = h % 12 || 12;
+    return h + (m === "00" ? "" : ":" + m) + suffix;
+  }
+
+  // Last day an event covers in the month grid. A timed event that ends in the
+  // small hours (a social running to 1 AM) still belongs to its start day.
+  function monthLastDay(ev) {
+    if (ev.allDay) return ev.lastDay;
+    var endDay = ev.end.slice(0, 10);
+    if (ev.end.slice(11, 16) < "06:00") endDay = addDays(endDay, -1);
+    return endDay > ev.firstDay ? endDay : ev.firstDay;
+  }
+
+  function dot(ev) {
+    var d = el("span", "month-dot type-" + ev.type);
+    d.setAttribute("aria-hidden", "true");
+    return d;
+  }
+
+  function itemLine(ev, className) {
+    var line = el("span", className + " type-" + ev.type);
+    line.appendChild(dot(ev));
+    if (ev.span) {
+      line.appendChild(el("span", "month-item-time", rangeLabel(ev.firstDay, ev.monthLast, false)));
+    } else if (!ev.allDay) {
+      line.appendChild(el("span", "month-item-time", shortClock(ev.start.slice(11, 16))));
+    }
+    line.appendChild(el("span", "month-item-title", ev.title));
+    return line;
+  }
 
   function renderMonth(events, start, end) {
+    closePopover(false);
     els.body.textContent = "";
 
-    var byDay = {};
+    var bars = [];
+    var singles = {};
     events.forEach(function (ev) {
-      var day = ev.firstDay < start ? start : ev.firstDay;
-      var last = ev.lastDay > end ? end : ev.lastDay;
-      for (; day <= last; day = addDays(day, 1)) {
-        (byDay[day] = byDay[day] || []).push(ev);
-      }
+      ev.monthLast = monthLastDay(ev);
+      ev.span = ev.monthLast > ev.firstDay;
+      if (ev.monthLast < start || ev.firstDay > end) return;
+      if (ev.span) bars.push(ev);
+      else (singles[ev.firstDay] = singles[ev.firstDay] || []).push(ev);
+    });
+    bars.sort(function (a, b) {
+      if (a.firstDay !== b.firstDay) return a.firstDay < b.firstDay ? -1 : 1;
+      if (a.monthLast !== b.monthLast) return a.monthLast > b.monthLast ? -1 : 1;
+      return a.title < b.title ? -1 : a.title > b.title ? 1 : 0;
     });
 
     var grid = el("div", "month");
     grid.setAttribute("role", "group");
     grid.setAttribute("aria-label", fmt(state.month, { month: "long", year: "numeric" }));
 
+    var head = el("div", "month-head");
+    head.setAttribute("aria-hidden", "true");
     WEEKDAYS.forEach(function (name) {
-      var head = el("div", "month-weekday", name);
-      head.setAttribute("aria-hidden", "true");
-      grid.appendChild(head);
+      head.appendChild(el("div", "month-weekday", name));
     });
+    grid.appendChild(head);
 
     var monthKey = state.month.slice(0, 7);
-    for (var day = start; day <= end; day = addDays(day, 1)) {
-      var list = (byDay[day] || []).sort(byTime);
-      var cell = el("button", "month-day");
+    for (var weekStart = start; weekStart <= end; weekStart = addDays(weekStart, 7)) {
+      grid.appendChild(renderMonthWeek(weekStart, bars, singles, monthKey));
+    }
+
+    els.body.appendChild(grid);
+  }
+
+  function renderMonthWeek(weekStart, bars, singles, monthKey) {
+    var weekEnd = addDays(weekStart, 6);
+    var row = el("div", "month-week");
+    var days = [];
+    for (var i = 0; i < 7; i++) days.push(addDays(weekStart, i));
+
+    // Bars: one segment per week row, each on its own lane for every day.
+    var laneEnds = [];
+    var segments = [];
+    bars.forEach(function (ev) {
+      if (ev.monthLast < weekStart || ev.firstDay > weekEnd) return;
+      var from = ev.firstDay < weekStart ? weekStart : ev.firstDay;
+      var to = ev.monthLast > weekEnd ? weekEnd : ev.monthLast;
+      var lane = 0;
+      while (laneEnds[lane] && laneEnds[lane] >= from) lane++;
+      laneEnds[lane] = to;
+      segments.push({ ev: ev, from: from, to: to, lane: lane });
+    });
+
+    // Per day: what's shown, and where single-day lines start.
+    var rows = 0;
+    var plans = days.map(function (day) {
+      var dayBars = segments.filter(function (s) {
+        return s.from <= day && s.to >= day;
+      });
+      var list = (singles[day] || []).sort(byTime);
+      var firstFree = 0;
+      var hidden = 0;
+      dayBars.forEach(function (s) {
+        if (s.lane < MAX_LANES) firstFree = Math.max(firstFree, s.lane + 1);
+        else hidden++;
+      });
+      var slots = MAX_LINES - firstFree;
+      var shown = hidden === 0 && list.length <= slots ? list.length : slots - 1;
+      var more = hidden + list.length - shown;
+      rows = Math.max(rows, firstFree + shown + (more ? 1 : 0));
+      return {
+        day: day,
+        all: dayBars.map(function (s) { return s.ev; }).concat(list),
+        singles: list,
+        firstFree: firstFree,
+        shown: shown,
+        more: more
+      };
+    });
+
+    row.style.setProperty(
+      "--rows",
+      rows ? "auto repeat(" + rows + ", var(--lane)) minmax(4px, 1fr)" : "auto minmax(0, 1fr)"
+    );
+
+    // Day cells (the gridlines and the click target), behind everything else.
+    plans.forEach(function (plan, col) {
+      var day = plan.day;
+      var count = plan.all.length;
+      var cell = el("button", "month-cell");
       cell.type = "button";
+      cell.style.gridColumn = String(col + 1);
       cell.setAttribute("data-day", day);
       if (day.slice(0, 7) !== monthKey) cell.classList.add("is-outside");
       if (day === today) {
         cell.classList.add("is-today");
         cell.setAttribute("aria-current", "date");
       }
-
-      var count = list.length;
       cell.setAttribute(
         "aria-label",
         fmt(day, { weekday: "long", month: "long", day: "numeric" }) +
           (count ? ", " + count + (count === 1 ? " dance" : " dances") : ", no dances") +
           ". Show week."
       );
+      row.appendChild(cell);
 
-      cell.appendChild(el("span", "month-num", String(+day.slice(8))));
+      var num = el("span", "month-num", String(+day.slice(8)));
+      num.style.gridColumn = String(col + 1);
+      if (day === today) num.classList.add("is-today");
+      if (day.slice(0, 7) !== monthKey) num.classList.add("is-outside");
+      num.setAttribute("aria-hidden", "true");
+      row.appendChild(num);
+    });
 
-      if (count) {
-        var chips = el("span", "month-chips");
-        chips.setAttribute("aria-hidden", "true");
-        list.slice(0, MAX_CHIPS).forEach(function (ev) {
-          var chip = el("span", "month-chip type-" + ev.type);
-          chip.appendChild(el("span", "month-chip-label", ev.title));
-          chips.appendChild(chip);
-        });
-        if (count > MAX_CHIPS) chips.appendChild(el("span", "month-more", "+" + (count - MAX_CHIPS) + " more"));
-        cell.appendChild(chips);
+    // Multi-day bars.
+    segments.forEach(function (s) {
+      if (s.lane >= MAX_LANES) return;
+      var ev = s.ev;
+      var bar = el("button", "month-bar type-" + ev.type);
+      bar.type = "button";
+      bar.setAttribute("data-day", s.from);
+      bar.style.gridColumn = days.indexOf(s.from) + 1 + " / " + (days.indexOf(s.to) + 2);
+      bar.style.gridRow = String(s.lane + 2);
+      if (ev.firstDay < s.from) bar.classList.add("is-cont-left");
+      if (ev.monthLast > s.to) bar.classList.add("is-cont-right");
+      bar.setAttribute("aria-label", ev.title + ", " + rangeLabel(ev.firstDay, ev.monthLast, true) + ". Show week.");
+      bar.appendChild(el("span", "month-bar-title", ev.title));
+      row.appendChild(bar);
+    });
+
+    // Single-day lines, "+N more", and the phone dots.
+    plans.forEach(function (plan, col) {
+      plan.singles.slice(0, plan.shown).forEach(function (ev, k) {
+        var line = itemLine(ev, "month-item");
+        line.setAttribute("aria-hidden", "true");
+        line.style.gridColumn = String(col + 1);
+        line.style.gridRow = String(plan.firstFree + k + 2);
+        row.appendChild(line);
+      });
+
+      if (plan.more) {
+        var more = moreButton(plan, plan.more, "month-more is-wide");
+        more.style.gridColumn = String(col + 1);
+        more.style.gridRow = String(plan.firstFree + plan.shown + 2);
+        row.appendChild(more);
       }
 
-      grid.appendChild(cell);
-    }
+      if (plan.all.length) {
+        var dots = el("span", "month-dots");
+        dots.style.gridColumn = String(col + 1);
+        plan.all.slice(0, MAX_DOTS).forEach(function (ev) {
+          dots.appendChild(dot(ev));
+        });
+        if (plan.all.length > MAX_DOTS) {
+          dots.appendChild(moreButton(plan, plan.all.length - MAX_DOTS, "month-more is-phone"));
+        }
+        row.appendChild(dots);
+      }
+    });
 
-    els.body.appendChild(grid);
+    return row;
   }
+
+  function moreButton(plan, n, className) {
+    var btn = el("button", className, (className.indexOf("is-phone") !== -1 ? "+" + n : "+" + n + " more"));
+    btn.type = "button";
+    btn.setAttribute("data-more", plan.day);
+    btn.setAttribute("aria-haspopup", "dialog");
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute(
+      "aria-label",
+      n + " more on " + fmt(plan.day, { weekday: "long", month: "long", day: "numeric" })
+    );
+    btn._plan = plan;
+    return btn;
+  }
+
+  // ---- "+N more" popover -------------------------------------------------
+
+  function openPopover(btn) {
+    var plan = btn._plan;
+    var reopen = popover && popover.day === plan.day && popover.opener === btn;
+    closePopover(false);
+    if (reopen) return; // second click on the same button closes it
+
+    var box = el("div", "month-pop");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", fmt(plan.day, { weekday: "long", month: "long", day: "numeric" }));
+    box.tabIndex = -1;
+
+    var top = el("div", "month-pop-head");
+    top.appendChild(el("span", "month-pop-date", fmt(plan.day, { weekday: "short", month: "short", day: "numeric" })));
+    var close = el("button", "month-pop-close", "×");
+    close.type = "button";
+    close.setAttribute("data-close", "");
+    close.setAttribute("aria-label", "Close");
+    top.appendChild(close);
+    box.appendChild(top);
+
+    var list = el("ul", "month-pop-list");
+    plan.all.forEach(function (ev) {
+      var li = el("li");
+      li.appendChild(itemLine(ev, "month-pop-item"));
+      list.appendChild(li);
+    });
+    box.appendChild(list);
+
+    var open = el("button", "month-pop-week", "Show this week");
+    open.type = "button";
+    open.setAttribute("data-day", plan.day);
+    box.appendChild(open);
+
+    els.body.appendChild(box);
+
+    // Center over the day's cell, kept inside the calendar.
+    var cell = btn.closest(".month-week").querySelector('.month-cell[data-day="' + plan.day + '"]');
+    var bodyRect = els.body.getBoundingClientRect();
+    var cellRect = cell.getBoundingClientRect();
+    var width = box.offsetWidth;
+    var left = cellRect.left - bodyRect.left + cellRect.width / 2 - width / 2;
+    left = Math.max(0, Math.min(left, bodyRect.width - width));
+    box.style.left = left + "px";
+    box.style.top = cellRect.top - bodyRect.top + "px";
+
+    btn.setAttribute("aria-expanded", "true");
+    popover = { box: box, day: plan.day, opener: btn };
+    box.focus();
+  }
+
+  function closePopover(returnFocus) {
+    if (!popover) return;
+    var p = popover;
+    popover = null;
+    p.opener.setAttribute("aria-expanded", "false");
+    if (p.box.parentNode) p.box.parentNode.removeChild(p.box);
+    if (returnFocus && document.contains(p.opener)) p.opener.focus();
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (popover && e.key === "Escape") closePopover(true);
+  });
+
+  document.addEventListener("pointerdown", function (e) {
+    if (!popover) return;
+    if (popover.box.contains(e.target)) return;
+    if (e.target.closest && e.target.closest("[data-more]") === popover.opener) return;
+    closePopover(false);
+  });
 
   // ---- Events ------------------------------------------------------------
 
   root.addEventListener("click", function (e) {
     var target = e.target.closest ? e.target.closest("button") : null;
     if (!target || !root.contains(target)) return;
+
+    if (target.hasAttribute("data-close")) {
+      closePopover(true);
+      return;
+    }
+
+    var moreDay = target.getAttribute("data-more");
+    if (moreDay) {
+      openPopover(target);
+      return;
+    }
 
     var view = target.getAttribute("data-view");
     if (view) {

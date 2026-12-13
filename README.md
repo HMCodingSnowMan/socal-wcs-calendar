@@ -78,8 +78,10 @@ Tags aren't case sensitive.
 - **Week** (default under 768px wide): Monday to Sunday, grouped by day. Tap
   a card for the note, class times, Directions, Info, and Add to Google
   Calendar.
-- **Month** (default on desktop): a grid with up to three event titles a day
-  (colored dots on phones). Click a day to jump to that week.
+- **Month** (default on desktop): a Google Calendar style grid, Sunday to
+  Saturday. Multi-day events are one bar per week row; other events are a
+  colored dot, short start time, and title. "+N more" opens a list of the day.
+  Phones show dots only. Click a day or bar to jump to that week.
 
 The selected filter chip is remembered in `localStorage`.
 
