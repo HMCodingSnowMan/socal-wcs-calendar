@@ -270,11 +270,12 @@
   function listRange() {
     if (state.when === "tonight") return [today, today];
     if (state.when === "weekend") {
+      // The weekend runs Thursday through Sunday. From Thursday on, it starts today.
       var dow = toDate(today).getUTCDay(); // Sunday = 0
       if (dow === 0) return [today, today];
-      if (dow >= 5) return [today, addDays(today, 7 - dow)];
-      var friday = addDays(today, 5 - dow);
-      return [friday, addDays(friday, 2)];
+      if (dow >= 4) return [today, addDays(today, 7 - dow)];
+      var thursday = addDays(today, 4 - dow);
+      return [thursday, addDays(thursday, 3)];
     }
     return [today, addDays(today, LIST_CHUNK_DAYS * state.listChunks - 1)];
   }
