@@ -246,17 +246,20 @@
     when: "any",
     listChunks: 1,
     scrollTo: null,
-    openEvent: null
+    openEvent: null,
+    linkedId: null // the shared event: shown whatever areas are picked
   };
   if (link) {
     state.view = "week";
     state.weekStart = mondayOf(link.day);
     state.scrollTo = link.day;
     state.openEvent = link.id;
+    state.linkedId = link.id;
   }
   var renderId = 0;
 
   function matchesFilter(ev) {
+    if (ev.id === state.linkedId) return true;
     if (!state.regions.length) return !hasTag(ev, "online");
     return state.regions.some(function (id) {
       return hasTag(ev, id);
@@ -1102,6 +1105,7 @@
         else state.regions = state.regions.filter(function (id) { return id !== filter; });
       }
       saveRegions(state.regions);
+      state.linkedId = null; // picking areas again hides a shared event outside them
       render();
       return;
     }
@@ -1137,6 +1141,7 @@
     state.weekStart = mondayOf(next.day);
     state.scrollTo = next.day;
     state.openEvent = next.id;
+    state.linkedId = next.id;
     render();
   });
 
