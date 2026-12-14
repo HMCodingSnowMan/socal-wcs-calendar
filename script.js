@@ -10,8 +10,16 @@
     encodeURIComponent(CALENDAR_ID) +
     "&ctz=America%2FLos_Angeles";
   var TIME_ZONE = "America/Los_Angeles";
-  var FILTER_KEY = "socalwcs.filter";
+  var FILTER_KEY = "socalwcs.filter"; // old single-area choice, read once to migrate
+  var REGIONS_KEY = "socalwcs.regions";
   var EMPTY_TEXT = "No dances listed for this week yet. Check back Sunday.";
+  var LIST_CHUNK_DAYS = 28; // the List view loads four weeks at a time
+
+  var WHEN = [
+    { id: "any", label: "Any time" },
+    { id: "tonight", label: "Tonight" },
+    { id: "weekend", label: "This weekend" }
+  ];
 
   var FILTERS = [
     { id: "all", label: "All" },
@@ -26,10 +34,12 @@
 
   // Tag -> pill label, shown on cards when the event has the tag.
   var PILLS = [
+    { tag: "weekly", label: "Weekly" },
+    { tag: "twiceamonth", label: "Twice a Month" },
+    { tag: "monthly", label: "Monthly" },
     { tag: "spotlight", label: "Spotlight" },
     { tag: "specialnight", label: "Special Night" },
-    { tag: "convention", label: "Convention" },
-    { tag: "beginnerfriendly", label: "Beginner Friendly" }
+    { tag: "convention", label: "Convention" }
   ];
 
   var desktopQuery = window.matchMedia("(min-width: 768px)");
@@ -44,6 +54,7 @@
     prev: document.getElementById("cal-prev"),
     next: document.getElementById("cal-next"),
     filters: document.getElementById("cal-filters"),
+    when: document.getElementById("cal-when"),
     viewButtons: root.querySelectorAll(".view-btn")
   };
 
@@ -152,6 +163,7 @@
     if (hasTag(ev, "spotlight") || hasTag(ev, "specialnight")) ev.type = "special";
     else if (hasTag(ev, "convention")) ev.type = "convention";
     else if (hasTag(ev, "workshop") || hasTag(ev, "online")) ev.type = "workshop";
+    else if (hasTag(ev, "monthly") || hasTag(ev, "twiceamonth")) ev.type = "monthly";
     else ev.type = "weekly";
     return ev;
   }
@@ -179,38 +191,110 @@
 
   var today = todayLa();
 
-  function readFilter() {
-    try {
-      var saved = window.localStorage.getItem(FILTER_KEY);
-      for (var i = 0; i < FILTERS.length; i++) {
-        if (FILTERS[i].id === saved) return saved;
-      }
-    } catch (e) {
-      /* storage blocked */
+  function isFilterId(id) {
+    for (var i = 0; i < FILTERS.length; i++) {
+      if (FILTERS[i].id === id && id !== "all") return true;
     }
-    return "all";
+    return false;
   }
 
-  function saveFilter(id) {
+  // The areas a visitor picked, remembered in this browser. Empty = All.
+  function readRegions() {
     try {
-      window.localStorage.setItem(FILTER_KEY, id);
+      var saved = window.localStorage.getItem(REGIONS_KEY);
+      if (saved) {
+        var list = JSON.parse(saved);
+        if (Array.isArray(list)) return list.filter(isFilterId);
+      }
+      var old = window.localStorage.getItem(FILTER_KEY);
+      if (isFilterId(old)) return [old];
+    } catch (e) {
+      /* storage blocked or bad JSON */
+    }
+    return [];
+  }
+
+  function saveRegions(list) {
+    try {
+      window.localStorage.setItem(REGIONS_KEY, JSON.stringify(list));
     } catch (e) {
       /* storage blocked */
     }
   }
+
+  // A link like #event=abc123&day=2026-12-19 opens that event.
+  function readLink() {
+    var params = {};
+    String(window.location.hash || "")
+      .replace(/^#/, "")
+      .split("&")
+      .forEach(function (pair) {
+        var i = pair.indexOf("=");
+        if (i > 0) params[pair.slice(0, i)] = decodeURIComponent(pair.slice(i + 1));
+      });
+    if (!params.event || !/^\d{4}-\d{2}-\d{2}$/.test(params.day || "")) return null;
+    return { id: params.event, day: params.day };
+  }
+
+  var link = readLink();
 
   var state = {
-    view: desktopQuery.matches ? "month" : "week",
+    view: desktopQuery.matches ? "month" : "list",
     weekStart: mondayOf(today),
     month: today.slice(0, 7) + "-01",
-    filter: readFilter(),
-    scrollTo: null
+    regions: readRegions(),
+    when: "any",
+    listChunks: 1,
+    scrollTo: null,
+    openEvent: null
   };
+  if (link) {
+    state.view = "week";
+    state.weekStart = mondayOf(link.day);
+    state.scrollTo = link.day;
+    state.openEvent = link.id;
+  }
   var renderId = 0;
 
   function matchesFilter(ev) {
-    if (state.filter === "all") return !hasTag(ev, "online");
-    return hasTag(ev, state.filter);
+    if (!state.regions.length) return !hasTag(ev, "online");
+    return state.regions.some(function (id) {
+      return hasTag(ev, id);
+    });
+  }
+
+  // First and last day the List view covers.
+  function listRange() {
+    if (state.when === "tonight") return [today, today];
+    if (state.when === "weekend") {
+      var dow = toDate(today).getUTCDay(); // Sunday = 0
+      if (dow === 0) return [today, today];
+      if (dow >= 5) return [today, addDays(today, 7 - dow)];
+      var friday = addDays(today, 5 - dow);
+      return [friday, addDays(friday, 2)];
+    }
+    return [today, addDays(today, LIST_CHUNK_DAYS * state.listChunks - 1)];
+  }
+
+  // The API takes at most 100 days, so long ranges load in four-week pieces.
+  function loadMany(start, end) {
+    var parts = [];
+    for (var from = start; from <= end; from = addDays(from, LIST_CHUNK_DAYS)) {
+      var to = addDays(from, LIST_CHUNK_DAYS - 1);
+      parts.push(loadRange(from, to < end ? to : end));
+    }
+    return Promise.all(parts).then(function (lists) {
+      var seen = {};
+      var all = [];
+      lists.forEach(function (list) {
+        list.forEach(function (ev) {
+          if (seen[ev.id]) return; // a convention can overlap two pieces
+          seen[ev.id] = true;
+          all.push(ev);
+        });
+      });
+      return all;
+    });
   }
 
   // ---- Shared UI ---------------------------------------------------------
@@ -224,8 +308,19 @@
     var noun = state.view === "week" ? "week" : "month";
     els.prev.setAttribute("aria-label", "Previous " + noun);
     els.next.setAttribute("aria-label", "Next " + noun);
+    // The List view scrolls instead of paging.
+    els.prev.hidden = els.next.hidden = state.view === "list";
 
-    if (state.view === "week") {
+    if (state.view === "list") {
+      var range = listRange();
+      if (state.when === "tonight") {
+        els.label.textContent = "Tonight · " + fmt(today, { weekday: "short", month: "short", day: "numeric" });
+      } else if (state.when === "weekend") {
+        els.label.textContent = "This weekend · " + rangeLabel(range[0], range[1], false);
+      } else {
+        els.label.textContent = "Coming up";
+      }
+    } else if (state.view === "week") {
       var last = addDays(state.weekStart, 6);
       var label = rangeLabel(state.weekStart, last, false);
       if (last.slice(0, 4) !== today.slice(0, 4)) label += ", " + last.slice(0, 4);
@@ -236,12 +331,22 @@
   }
 
   function renderFilters() {
+    els.when.textContent = "";
+    WHEN.forEach(function (w) {
+      var btn = el("button", "chip-btn", w.label);
+      btn.type = "button";
+      btn.setAttribute("data-when", w.id);
+      btn.setAttribute("aria-pressed", String(state.view === "list" && w.id === state.when));
+      els.when.appendChild(btn);
+    });
+
     els.filters.textContent = "";
     FILTERS.forEach(function (f) {
+      var on = f.id === "all" ? !state.regions.length : state.regions.indexOf(f.id) !== -1;
       var btn = el("button", "chip-btn", f.label);
       btn.type = "button";
       btn.setAttribute("data-filter", f.id);
-      btn.setAttribute("aria-pressed", String(f.id === state.filter));
+      btn.setAttribute("aria-pressed", String(on));
       els.filters.appendChild(btn);
     });
   }
@@ -265,13 +370,19 @@
     p.appendChild(document.createTextNode(" instead."));
   }
 
-  function render() {
+  // keepContent: leave what's on screen while loading (for "Show more").
+  function render(keepContent) {
     closePopover(false);
     renderToolbar();
+    renderFilters();
     var id = ++renderId;
     var start, end;
 
-    if (state.view === "week") {
+    if (state.view === "list") {
+      var range = listRange();
+      start = range[0];
+      end = range[1];
+    } else if (state.view === "week") {
       start = state.weekStart;
       end = addDays(start, 6);
     } else {
@@ -282,16 +393,18 @@
 
     els.body.setAttribute("aria-busy", "true");
     var loading = window.setTimeout(function () {
-      if (id === renderId) showStatus("Loading dances…", "cal-loading");
+      if (id === renderId && !keepContent) showStatus("Loading dances…", "cal-loading");
     }, 120);
 
-    loadRange(start, end).then(
+    var load = state.view === "list" ? loadMany(start, end) : loadRange(start, end);
+    load.then(
       function (events) {
         if (id !== renderId) return;
         window.clearTimeout(loading);
         els.body.removeAttribute("aria-busy");
         var visible = events.filter(matchesFilter);
-        if (state.view === "week") renderWeek(visible, start, end);
+        if (state.view === "list") renderList(visible, start, end);
+        else if (state.view === "week") renderWeek(visible, start, end);
         else renderMonth(visible, start, end);
       },
       function () {
@@ -310,10 +423,9 @@
     return a.start < b.start ? -1 : a.start > b.start ? 1 : 0;
   }
 
-  function renderWeek(events, start, end) {
-    els.body.textContent = "";
-
-    // Multi-day events show once, on their first day inside this week.
+  // Day sections with event cards. Multi-day events show once, on their first
+  // day inside the range. Returns null when nothing falls in the range.
+  function dayList(events, start, end) {
     var days = {};
     events.forEach(function (ev) {
       if (ev.lastDay < start || ev.firstDay > end) return;
@@ -322,11 +434,7 @@
     });
 
     var keys = Object.keys(days).sort();
-    if (!keys.length) {
-      showStatus(EMPTY_TEXT, "empty");
-      state.scrollTo = null;
-      return;
-    }
+    if (!keys.length) return null;
 
     var list = el("div", "week");
     keys.forEach(function (day) {
@@ -340,7 +448,49 @@
       });
       list.appendChild(section);
     });
+    return { list: list, keys: keys };
+  }
+
+  function renderList(events, start, end) {
+    els.body.textContent = "";
+    var built = dayList(events, start, end);
+
+    if (!built) {
+      var empty =
+        state.when === "tonight" ? "No dances listed for tonight."
+        : state.when === "weekend" ? "No dances listed for this weekend yet."
+        : "No dances listed yet. Check back Sunday.";
+      showStatus(empty, "empty");
+    } else {
+      els.body.appendChild(built.list);
+    }
+
+    if (state.when === "any") {
+      var more = el("button", "list-more", "Show the next 4 weeks");
+      more.type = "button";
+      more.setAttribute("data-list-more", "");
+      els.body.appendChild(more);
+    }
+  }
+
+  function renderWeek(events, start, end) {
+    els.body.textContent = "";
+
+    var built = dayList(events, start, end);
+    if (!built) {
+      showStatus(EMPTY_TEXT, "empty");
+      state.scrollTo = null;
+      state.openEvent = null;
+      return;
+    }
+    var keys = built.keys;
+    var list = built.list;
     els.body.appendChild(list);
+
+    if (state.openEvent && openShared(state.openEvent)) {
+      state.scrollTo = null;
+    }
+    state.openEvent = null;
 
     if (state.scrollTo) {
       // Scroll to that day, or the next day that has events.
@@ -427,6 +577,7 @@
 
   function eventCard(ev) {
     var card = el("article", "event type-" + ev.type);
+    card.setAttribute("data-event-id", ev.id);
     var detailsId = "event-details-" + ++cardCount;
 
     var summary = el("button", "event-summary");
@@ -507,7 +658,93 @@
     }
     if (ev.info) links.appendChild(linkButton("Info", ev.info));
     links.appendChild(linkButton("Add to Google Calendar", googleCalendarLink(ev)));
+    links.appendChild(shareButton(ev));
     box.appendChild(links);
+  }
+
+  // ---- Sharing -----------------------------------------------------------
+
+  function shareUrl(ev) {
+    var base = window.location.href.split("#")[0];
+    return base + "#event=" + encodeURIComponent(ev.id) + "&day=" + ev.firstDay;
+  }
+
+  function shareText(ev) {
+    var when = ev.allDay && ev.firstDay !== ev.lastDay
+      ? rangeLabel(ev.firstDay, ev.lastDay, true)
+      : fmt(ev.firstDay, { weekday: "short", month: "short", day: "numeric" });
+    return [ev.title + (ev.city ? " in " + ev.city : ""), when, timeLine(ev)].filter(Boolean).join(" · ");
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var area = el("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch (e) {
+        /* not supported */
+      }
+      document.body.removeChild(area);
+      if (ok) resolve();
+      else reject(new Error("copy failed"));
+    });
+  }
+
+  function shareButton(ev) {
+    var btn = el("button", "detail-link share-btn", "Share");
+    btn.type = "button";
+    btn.setAttribute("aria-label", "Share " + ev.title);
+    var resetTimer = null;
+
+    function flash(text) {
+      btn.textContent = text;
+      window.clearTimeout(resetTimer);
+      resetTimer = window.setTimeout(function () {
+        btn.textContent = "Share";
+      }, 2000);
+    }
+
+    btn.addEventListener("click", function () {
+      var url = shareUrl(ev);
+      if (navigator.share) {
+        navigator.share({ title: ev.title, text: shareText(ev), url: url }).catch(function (err) {
+          if (err && err.name === "AbortError") return; // closed the share sheet
+          copyText(url).then(function () { flash("Link copied"); }, function () { flash("Couldn't share"); });
+        });
+        return;
+      }
+      copyText(url).then(
+        function () { flash("Link copied"); },
+        function () { flash("Couldn't copy"); }
+      );
+    });
+    return btn;
+  }
+
+  // Opens the card a shared link points to. Returns false if it isn't shown.
+  function openShared(id) {
+    var cards = els.body.querySelectorAll(".event");
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute("data-event-id") !== id) continue;
+      var card = cards[i];
+      var summary = card.querySelector(".event-summary");
+      if (summary.getAttribute("aria-expanded") !== "true") summary.click();
+      card.classList.add("is-linked");
+      card.scrollIntoView({ block: "center", behavior: reducedMotion.matches ? "auto" : "smooth" });
+      summary.focus({ preventScroll: true });
+      return true;
+    }
+    return false;
   }
 
   // ---- Month view --------------------------------------------------------
@@ -829,19 +1066,43 @@
     if (view) {
       if (view !== state.view) {
         state.view = view;
+        state.when = "any";
         render();
       }
       return;
     }
 
-    var filter = target.getAttribute("data-filter");
-    if (filter) {
-      if (filter !== state.filter) {
-        state.filter = filter;
-        saveFilter(filter);
-        renderFilters();
+    var when = target.getAttribute("data-when");
+    if (when) {
+      // Tonight and This weekend live in the List view.
+      if (when !== state.when || state.view !== "list") {
+        state.when = when;
+        state.view = "list";
         render();
       }
+      return;
+    }
+
+    if (target.hasAttribute("data-list-more")) {
+      state.listChunks++;
+      target.disabled = true;
+      target.textContent = "Loading…";
+      render(true);
+      return;
+    }
+
+    var filter = target.getAttribute("data-filter");
+    if (filter) {
+      // Areas can be combined. All clears them.
+      if (filter === "all") {
+        state.regions = [];
+      } else {
+        var at = state.regions.indexOf(filter);
+        if (at === -1) state.regions = state.regions.concat(filter);
+        else state.regions = state.regions.filter(function (id) { return id !== filter; });
+      }
+      saveRegions(state.regions);
+      render();
       return;
     }
 
@@ -867,8 +1128,19 @@
     }
   });
 
+  // Opening a shared link while the page is already open.
+  window.addEventListener("hashchange", function () {
+    var next = readLink();
+    if (!next) return;
+    state.view = "week";
+    state.when = "any";
+    state.weekStart = mondayOf(next.day);
+    state.scrollTo = next.day;
+    state.openEvent = next.id;
+    render();
+  });
+
   root.hidden = false;
-  renderFilters();
   render();
 
   // ==== Highlights (sections are hidden in index.html for now) ============

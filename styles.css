@@ -13,6 +13,7 @@
   --c-convention: #ea580c;
   --c-workshop: #15803d;
   --c-weekly: #2563eb;
+  --c-monthly: #0f766e;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -31,6 +32,7 @@
     --c-convention: #fb923c;
     --c-workshop: #4ade80;
     --c-weekly: #60a5fa;
+    --c-monthly: #2dd4bf;
   }
 }
 
@@ -38,6 +40,12 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/* Anything with the hidden attribute stays hidden, even if a rule below
+   gives it a display value. */
+[hidden] {
+  display: none !important;
 }
 
 html {
@@ -156,6 +164,7 @@ h2 {
 .type-convention { --type: var(--c-convention); }
 .type-workshop { --type: var(--c-workshop); }
 .type-weekly { --type: var(--c-weekly); }
+.type-monthly { --type: var(--c-monthly); }
 
 button {
   font: inherit;
@@ -164,10 +173,10 @@ button {
 
 .view-toggle {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   justify-self: center;
   width: 100%;
-  max-width: 280px;
+  max-width: 340px;
   padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -195,6 +204,11 @@ button {
   grid-template-columns: 44px 1fr 44px;
   align-items: center;
   gap: 8px;
+}
+
+/* In the List view the arrows are hidden; keep the label centered. */
+.cal-nav .cal-label {
+  grid-column: 2;
 }
 
 .cal-label {
@@ -242,9 +256,17 @@ button {
   color: var(--bg);
 }
 
+.when-filters .chip-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
 .view-btn:focus-visible,
 .nav-btn:focus-visible,
 .chip-btn:focus-visible,
+.list-more:focus-visible,
+.share-btn:focus-visible,
 .event-summary:focus-visible,
 .detail-link:focus-visible {
   outline: 3px solid var(--accent);
@@ -350,7 +372,9 @@ button {
 .pill-spotlight,
 .pill-specialnight { --type: var(--c-special); }
 .pill-convention { --type: var(--c-convention); }
-.pill-beginnerfriendly { --type: var(--c-workshop); }
+.pill-weekly { --type: var(--c-weekly); }
+.pill-twiceamonth,
+.pill-monthly { --type: var(--c-monthly); }
 
 .event-line {
   display: block;
@@ -400,6 +424,10 @@ button {
   padding: 0 14px 14px;
 }
 
+.event-details[hidden] {
+  display: none;
+}
+
 .detail-note {
   margin: 0;
 }
@@ -437,6 +465,35 @@ button {
   color: var(--accent);
   font-weight: 600;
   text-decoration: none;
+}
+
+.share-btn {
+  background: transparent;
+  cursor: pointer;
+}
+
+/* The card a shared link opened. */
+.event.is-linked {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.list-more {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 20px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.list-more:disabled {
+  color: var(--muted);
+  cursor: default;
 }
 
 /* Month grid: one sheet with 1px gridlines, Sunday first. Phones get
@@ -592,6 +649,7 @@ button {
 .month-bar.type-convention { --bar: #c2410c; }
 .month-bar.type-workshop { --bar: #15803d; }
 .month-bar.type-weekly { --bar: #2563eb; }
+.month-bar.type-monthly { --bar: #0f766e; }
 
 /* "+N more" popover */
 

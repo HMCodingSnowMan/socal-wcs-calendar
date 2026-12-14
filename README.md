@@ -15,7 +15,7 @@ Vercel serverless function for the event data.
 | -------------------- | ------------------------------------------------------------ |
 | `index.html`         | Page structure: header, buttons, calendar, highlights        |
 | `styles.css`         | Mobile-first styles with automatic light/dark mode           |
-| `script.js`          | Week and month views, filters, and the (hidden) highlights   |
+| `script.js`          | List, week and month views, filters, sharing, highlights     |
 | `api/events.js`      | Serverless function that reads Google Calendar               |
 | `data/highlights.js` | Hand-edited list of upcoming highlights                      |
 

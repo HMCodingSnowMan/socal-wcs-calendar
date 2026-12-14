@@ -35,7 +35,8 @@
 
       <div class="cal" id="cal" hidden>
         <div class="view-toggle" role="group" aria-label="Calendar view">
-          <button type="button" class="view-btn" data-view="week" aria-pressed="true">Week</button>
+          <button type="button" class="view-btn" data-view="list" aria-pressed="true">List</button>
+          <button type="button" class="view-btn" data-view="week" aria-pressed="false">Week</button>
           <button type="button" class="view-btn" data-view="month" aria-pressed="false">Month</button>
         </div>
 
@@ -49,7 +50,9 @@
           </button>
         </div>
 
-        <div class="filters" id="cal-filters" role="group" aria-label="Filter by area"></div>
+        <div class="filters when-filters" id="cal-when" role="group" aria-label="Filter by date"></div>
+
+        <div class="filters" id="cal-filters" role="group" aria-label="Filter by area. Pick one or more."></div>
 
         <div class="cal-body" id="cal-body"></div>
       </div>
