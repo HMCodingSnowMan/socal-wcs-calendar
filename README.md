@@ -14,6 +14,7 @@ Vercel serverless function for the event data.
 | File                 | What it does                                                 |
 | -------------------- | ------------------------------------------------------------ |
 | `index.html`         | Page structure: header, buttons, calendar, highlights        |
+| `subscribe.html`     | Counts "Add to my Google Calendar" taps, then opens Google   |
 | `styles.css`         | Mobile-first styles with automatic light/dark mode           |
 | `script.js`          | List, week and month views, filters, sharing, highlights     |
 | `api/events.js`      | Serverless function that reads Google Calendar               |
