@@ -67,6 +67,30 @@
     return node;
   }
 
+  // Vercel Web Analytics counts a new page only when the path changes, and
+  // custom events need a paid plan. So meaningful taps are reported as
+  // virtual pages (e.g. /week, /event/westie-pit). Visitors who do one of
+  // these no longer count as a bounce, and the Pages list shows which
+  // views and events people open. The address bar never changes.
+  function trackPage(path) {
+    try {
+      if (typeof window.va === "function") window.va("pageview", { path: path });
+    } catch (e) {
+      /* analytics blocked */
+    }
+  }
+
+  function slug(text) {
+    return String(text || "")
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/&/g, " and ")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "event";
+  }
+
   // Dates are "YYYY-MM-DD" strings. Math is done in UTC so DST and the
   // viewer's own time zone never shift a day.
   function toDate(ymd) {
@@ -621,8 +645,10 @@
     details.hidden = true;
     card.appendChild(details);
 
-    summary.addEventListener("click", function () {
+    summary.addEventListener("click", function (e) {
       var open = summary.getAttribute("aria-expanded") === "true";
+      // Count only real taps, not a shared link opening the card for them.
+      if (!open && e.isTrusted) trackPage("/event/" + slug(ev.title));
       if (!open && !details.firstChild) fillDetails(details, ev);
       summary.setAttribute("aria-expanded", String(!open));
       details.hidden = open;
@@ -1071,6 +1097,7 @@
       if (view !== state.view) {
         state.view = view;
         state.when = "any";
+        trackPage("/" + view);
         render();
       }
       return;
@@ -1113,6 +1140,7 @@
 
     var day = target.getAttribute("data-day");
     if (day) {
+      if (state.view !== "week") trackPage("/week");
       state.view = "week";
       state.weekStart = mondayOf(day);
       state.scrollTo = day;
