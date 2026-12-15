@@ -1107,6 +1107,9 @@
     if (when) {
       // Tonight and This weekend live in the List view.
       if (when !== state.when || state.view !== "list") {
+        if (when === "tonight") trackPage("/tonight");
+        else if (when === "weekend") trackPage("/this-weekend");
+        else if (state.view !== "list") trackPage("/list");
         state.when = when;
         state.view = "list";
         render();
