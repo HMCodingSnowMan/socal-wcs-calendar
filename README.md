@@ -148,6 +148,27 @@ vercel dev
 
 Then open http://localhost:3000.
 
+## Vercel Analytics and Speed Insights
+
+This project includes Vercel Web Analytics and Speed Insights for tracking
+page views and performance metrics. Both features use vanilla JavaScript
+integration (no package installation required) and are enabled through script
+tags in the HTML head.
+
+**What's tracked:**
+- **Web Analytics:** Page views and visitor counts across all pages
+- **Speed Insights:** Performance metrics like First Contentful Paint, Largest
+  Contentful Paint, and Cumulative Layout Shift
+
+**To enable in Vercel dashboard:**
+1. Go to your project → Analytics tab
+2. Enable Web Analytics
+3. Enable Speed Insights (under the Speed Insights tab)
+
+No code changes are needed - the scripts are already in place and will
+automatically start tracking once enabled in the dashboard. Speed Insights may
+take a couple days of visitors before metrics start appearing.
+
 ## Deploying
 
 The site is hosted on Vercel and deploys from the GitHub repo's `main`
