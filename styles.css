@@ -305,6 +305,12 @@ button {
   gap: 8px;
 }
 
+/* Areas on one line, conventions on the next. */
+.filter-lines {
+  display: grid;
+  gap: 8px;
+}
+
 .chip-btn {
   min-height: 44px;
   padding: 0 16px;

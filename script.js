@@ -28,9 +28,10 @@
     { id: "oc", label: "OC" },
     { id: "sd", label: "SD" },
     { id: "oceanside", label: "Oceanside" },
-    { id: "usconvention", label: "US Conventions" },
-    { id: "internationalconvention", label: "International Conventions" },
-    { id: "online", label: "Online" }
+    { id: "online", label: "Online" },
+    // These two get their own line.
+    { id: "usconvention", label: "US Conventions", line: 2 },
+    { id: "internationalconvention", label: "International Conventions", line: 2 }
   ];
 
   // Tag -> pill label, shown on cards when the event has the tag.
@@ -164,6 +165,11 @@
 
   function hasTag(ev, tag) {
     return ev.normTags.indexOf(tag) !== -1;
+  }
+
+  // International conventions are listed below everything else on a day.
+  function isAbroad(ev) {
+    return hasTag(ev, "internationalconvention");
   }
 
   function rangeLabel(first, last, includeWeekday) {
@@ -376,13 +382,15 @@
     });
 
     els.filters.textContent = "";
+    var areaLine = els.filters.appendChild(el("div", "filters"));
+    var conventionLine = els.filters.appendChild(el("div", "filters"));
     FILTERS.forEach(function (f) {
       var on = f.id === "all" ? !state.regions.length : state.regions.indexOf(f.id) !== -1;
       var btn = el("button", "chip-btn", f.label);
       btn.type = "button";
       btn.setAttribute("data-filter", f.id);
       btn.setAttribute("aria-pressed", String(on));
-      els.filters.appendChild(btn);
+      (f.line === 2 ? conventionLine : areaLine).appendChild(btn);
     });
     renderSubscribe();
   }
@@ -480,6 +488,7 @@
 
   function byTime(a, b) {
     if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+    if (a.allDay && isAbroad(a) !== isAbroad(b)) return isAbroad(a) ? 1 : -1;
     return a.start < b.start ? -1 : a.start > b.start ? 1 : 0;
   }
 
@@ -868,6 +877,7 @@
       else (singles[ev.firstDay] = singles[ev.firstDay] || []).push(ev);
     });
     bars.sort(function (a, b) {
+      if (isAbroad(a) !== isAbroad(b)) return isAbroad(a) ? 1 : -1;
       if (a.firstDay !== b.firstDay) return a.firstDay < b.firstDay ? -1 : 1;
       if (a.monthLast !== b.monthLast) return a.monthLast > b.monthLast ? -1 : 1;
       return a.title < b.title ? -1 : a.title > b.title ? 1 : 0;
@@ -899,15 +909,21 @@
     for (var i = 0; i < 7; i++) days.push(addDays(weekStart, i));
 
     // Bars: one segment per week row, each on its own lane for every day.
-    var laneEnds = [];
     var segments = [];
     bars.forEach(function (ev) {
       if (ev.monthLast < weekStart || ev.firstDay > weekEnd) return;
       var from = ev.firstDay < weekStart ? weekStart : ev.firstDay;
       var to = ev.monthLast > weekEnd ? weekEnd : ev.monthLast;
+      // First free lane. International conventions also stay below every
+      // other bar they share a day with.
+      var taken = {};
       var lane = 0;
-      while (laneEnds[lane] && laneEnds[lane] >= from) lane++;
-      laneEnds[lane] = to;
+      segments.forEach(function (s) {
+        if (s.from > to || s.to < from) return;
+        taken[s.lane] = true;
+        if (isAbroad(ev) && !isAbroad(s.ev)) lane = Math.max(lane, s.lane + 1);
+      });
+      while (taken[lane]) lane++;
       segments.push({ ev: ev, from: from, to: to, lane: lane });
     });
 
@@ -925,7 +941,7 @@
         else hidden++;
       });
       var slots = MAX_LINES - firstFree;
-      var shown = hidden === 0 && list.length <= slots ? list.length : slots - 1;
+      var shown = hidden === 0 && list.length <= slots ? list.length : Math.min(list.length, slots - 1);
       var more = hidden + list.length - shown;
       rows = Math.max(rows, firstFree + shown + (more ? 1 : 0));
       return {
