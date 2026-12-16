@@ -28,6 +28,9 @@ const AREAS = {
   oc: "OC",
   sd: "SD",
   oceanside: "Oceanside",
+  usconvention: "US Conventions",
+  internationalconvention: "International Conventions",
+  // Both kinds. No longer a chip, but older subscriptions still use it.
   convention: "Conventions",
   online: "Online",
 };

@@ -75,7 +75,7 @@
     // With ?areas=la,oc (from the area chips), subscribe to a feed of just
     // those areas instead of the whole Google Calendar.
     (function () {
-      var allowed = ["la", "valley", "oc", "sd", "oceanside", "convention", "online"];
+      var allowed = ["la", "valley", "oc", "sd", "oceanside", "usconvention", "internationalconvention", "convention", "online"];
       var areas = (new URLSearchParams(window.location.search).get("areas") || "").toLowerCase().split(",")
         .filter(function (id) { return allowed.indexOf(id) !== -1; });
       if (!areas.length) return;

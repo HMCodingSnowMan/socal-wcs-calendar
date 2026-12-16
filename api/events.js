@@ -182,6 +182,38 @@ function parseDescription(description) {
   return out;
 }
 
+// ---- US or international conventions ----------------------------------------
+
+// Country names as they end a location ("Paris, France"), lowercase.
+const FOREIGN_COUNTRIES = (() => {
+  const names = new Set([
+    "uk", "england", "scotland", "wales", "northern ireland", "great britain",
+    "czech republic", "czechia", "holland", "the netherlands", "korea",
+    "south korea", "turkey", "uae", "hong kong", "macau",
+  ]);
+  const display = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+  for (let a = 65; a <= 90; a++) {
+    for (let b = 65; b <= 90; b++) {
+      const name = display.of(String.fromCharCode(a, b));
+      if (name) names.add(name.toLowerCase());
+    }
+  }
+  // The US and its territories, and Georgia (far more likely the state).
+  ["united states", "puerto rico", "guam", "u.s. virgin islands", "georgia"].forEach((n) => names.delete(n));
+  return names;
+})();
+
+// Adds a "US Convention" or "International Convention" tag to conventions,
+// based on the country that ends the location. No country means US, since
+// local events often leave it out. Either tag set by hand wins.
+function tagConvention(ev) {
+  const has = (re) => ev.tags.some((t) => re.test(t));
+  if (!has(/^conventions?$/i) || has(/^(us|international) conventions?$/i)) return ev;
+  const country = String(ev.location || ev.city || "").split(",").pop().trim().toLowerCase();
+  ev.tags.push(FOREIGN_COUNTRIES.has(country) ? "International Convention" : "US Convention");
+  return ev;
+}
+
 // ---- Event shaping ----------------------------------------------------------
 
 function parseEvent(item) {
@@ -199,9 +231,11 @@ function parseEvent(item) {
     ? (item.end && item.end.date) || addDays(item.start.date, 1)
     : toLaIso((item.end && item.end.dateTime) || item.start.dateTime);
 
-  return Object.assign(
-    { id: item.id, title: title || "Untitled", city, venue, location, start, end, allDay },
-    parseDescription(item.description)
+  return tagConvention(
+    Object.assign(
+      { id: item.id, title: title || "Untitled", city, venue, location, start, end, allDay },
+      parseDescription(item.description)
+    )
   );
 }
 

@@ -28,7 +28,8 @@
     { id: "oc", label: "OC" },
     { id: "sd", label: "SD" },
     { id: "oceanside", label: "Oceanside" },
-    { id: "convention", label: "Conventions" },
+    { id: "usconvention", label: "US Conventions" },
+    { id: "internationalconvention", label: "International Conventions" },
     { id: "online", label: "Online" }
   ];
 
@@ -230,7 +231,11 @@
       var saved = window.localStorage.getItem(REGIONS_KEY);
       if (saved) {
         var list = JSON.parse(saved);
-        if (Array.isArray(list)) return list.filter(isFilterId);
+        if (Array.isArray(list)) {
+          // Conventions used to be one chip. Keep both kinds picked.
+          if (list.indexOf("convention") !== -1) list = list.concat("usconvention", "internationalconvention");
+          return list.filter(function (id, i) { return isFilterId(id) && list.indexOf(id) === i; });
+        }
       }
       var old = window.localStorage.getItem(FILTER_KEY);
       if (isFilterId(old)) return [old];
@@ -401,7 +406,7 @@
         ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1]
         : names[0];
       els.subscribeHint.textContent = picked.length
-        ? "Adds only " + list + " events."
+        ? "Adds only " + list + "."
         : "Adds every SoCal dance.";
     }
   }

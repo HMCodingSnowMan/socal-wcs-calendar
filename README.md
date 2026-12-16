@@ -67,7 +67,7 @@ the browser.
 | Tag                                | Effect                               |
 | ---------------------------------- | ------------------------------------ |
 | `LA`, `Valley`, `OC`, `SD`, `Oceanside` | Area filter chips               |
-| `Convention` or `Conventions`      | Conventions chip, orange, pill       |
+| `Convention` or `Conventions`      | US or International Conventions chip, orange, pill |
 | `Online`                           | Online chip only (hidden from "All") |
 | `Spotlight`, `Special Night`       | Purple, pill                         |
 | `Workshop`                         | Green                                |
@@ -75,6 +75,10 @@ the browser.
 | `Weekly` (or no type tag)          | Blue                                 |
 
 Tags aren't case sensitive.
+
+Conventions are sorted into US or International by the country at the end of
+the location ("Paris, France"). No country counts as US. To override it, add
+a `US Convention` or `International Convention` tag next to `Convention`.
 
 ### Views
 
