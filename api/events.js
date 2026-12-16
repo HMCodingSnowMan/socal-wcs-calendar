@@ -279,6 +279,9 @@ module.exports = async function handler(req, res) {
   }
 };
 
-// Exposed for local tests.
+// Exposed for local tests and the subscription feed.
 module.exports.parseEvent = parseEvent;
 module.exports.laMidnight = laMidnight;
+// Shared with api/feed.js.
+module.exports.fetchEvents = fetchEvents;
+module.exports.addDays = addDays;

@@ -19,6 +19,7 @@ Vercel serverless function for the event data.
 | `styles.css`         | Mobile-first styles with automatic light/dark mode           |
 | `script.js`          | List, week and month views, filters, sharing, highlights     |
 | `api/events.js`      | Serverless function that reads Google Calendar               |
+| `api/feed.js`        | Subscribable .ics feed of only the areas a visitor picked    |
 | `data/highlights.js` | Hand-edited list of upcoming highlights                      |
 
 ### Data flow
@@ -85,7 +86,20 @@ Tags aren't case sensitive.
   colored dot, short start time, and title. "+N more" opens a list of the day.
   Phones show dots only. Click a day or bar to jump to that week.
 
-The selected filter chip is remembered in `localStorage`.
+The selected filter chips are remembered in `localStorage`.
+
+### Subscribing to only some areas
+
+The Add to my Google / Apple Calendar buttons follow the area chips. With
+**All** selected they subscribe to the whole public Google Calendar, as
+before. With areas picked (say LA and OC), they subscribe to
+`/api/feed?areas=la,oc` instead, an .ics feed built from the same Google
+Calendar with only those events (last 30 days through the next year). The
+calendar is named after the picks, e.g. "SoCal WCS Calendar (LA, OC)".
+
+Calendar apps poll feeds on their own schedule, so edits reach filtered
+subscribers more slowly than the site: Google can take up to about a day,
+Apple follows its refresh setting.
 
 **Highlights** ("Coming up this quarter" and "Save the dates") come from
 `data/highlights.js`. Both sections are currently hidden with the `hidden`

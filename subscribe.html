@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex">
   <title>Opening Google Calendar…</title>
   <!-- Fallback if scripts are off: go straight to Google Calendar after a second. -->
-  <meta http-equiv="refresh" content="1;url=https://calendar.google.com/calendar/u/0?cid=OTEzMmUwODUwYWI4OTJmZjA2YTY1NWMwOGYxZDAwOTliYWFmMDVlYzFlZDk5MTYzYTY5OWVjYmEwNzdjMWJlYUBncm91cC5jYWxlbmRhci5nb29nbGUuY29t">
+<noscript><meta http-equiv="refresh" content="1;url=https://calendar.google.com/calendar/u/0?cid=OTEzMmUwODUwYWI4OTJmZjA2YTY1NWMwOGYxZDAwOTliYWFmMDVlYzFlZDk5MTYzYTY5OWVjYmEwNzdjMWJlYUBncm91cC5jYWxlbmRhci5nb29nbGUuY29t"></noscript>
   <style>
     body {
       margin: 0;
@@ -35,6 +35,18 @@
   <p>Opening Google Calendar…<br>
     <a id="go" href="https://calendar.google.com/calendar/u/0?cid=OTEzMmUwODUwYWI4OTJmZjA2YTY1NWMwOGYxZDAwOTliYWFmMDVlYzFlZDk5MTYzYTY5OWVjYmEwNzdjMWJlYUBncm91cC5jYWxlbmRhci5nb29nbGUuY29t">Tap here if it doesn't open</a></p>
   <script>
+    // With ?areas=la,oc (from the area chips), subscribe to a feed of just
+    // those areas instead of the whole Google Calendar.
+    (function () {
+      var allowed = ["la", "valley", "oc", "sd", "oceanside", "convention", "online"];
+      var areas = (new URLSearchParams(window.location.search).get("areas") || "").toLowerCase().split(",")
+        .filter(function (id) { return allowed.indexOf(id) !== -1; });
+      if (!areas.length) return;
+      var feed = "webcal://" + window.location.host + "/api/feed?areas=" + areas.join(",");
+      document.getElementById("go").href =
+        "https://calendar.google.com/calendar/u/0/r?cid=" + encodeURIComponent(feed);
+    })();
+
     // Give the analytics script a moment to record the visit, then go.
     setTimeout(function () {
       window.location.replace(document.getElementById("go").href);

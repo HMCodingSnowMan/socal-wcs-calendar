@@ -123,6 +123,73 @@ h2 {
   margin-top: 20px;
 }
 
+.subscribe-hint {
+  margin: 10px auto 0;
+  max-width: 40ch;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.how {
+  margin-top: 24px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-align: left;
+}
+
+.how h2 {
+  font-size: 1rem;
+  text-align: center;
+}
+
+.how-steps {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.how-steps li {
+  display: flex;
+  gap: 12px;
+}
+
+.how-steps svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.how-steps h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.how-steps p,
+.how-note {
+  margin: 2px 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.how-note {
+  margin-top: 14px;
+  text-align: center;
+}
+
+@media (min-width: 768px) {
+  .how-steps {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+}
+
+#cal-filters {
+  scroll-margin-top: 16px;
+}
+
 .btn {
   display: block;
   padding: 14px 18px;

@@ -55,6 +55,8 @@
     next: document.getElementById("cal-next"),
     filters: document.getElementById("cal-filters"),
     when: document.getElementById("cal-when"),
+    subscribeLinks: document.querySelectorAll("[data-subscribe]"),
+    subscribeHint: document.getElementById("subscribe-hint"),
     viewButtons: root.querySelectorAll(".view-btn")
   };
 
@@ -377,6 +379,31 @@
       btn.setAttribute("aria-pressed", String(on));
       els.filters.appendChild(btn);
     });
+    renderSubscribe();
+  }
+
+  // The Add to calendar buttons follow the area chips: with areas picked,
+  // they subscribe to a feed of just those areas (api/feed.js).
+  function renderSubscribe() {
+    var picked = FILTERS.filter(function (f) {
+      return f.id !== "all" && state.regions.indexOf(f.id) !== -1;
+    });
+    var query = picked.length
+      ? "?areas=" + picked.map(function (f) { return f.id; }).join(",")
+      : "";
+    for (var i = 0; i < els.subscribeLinks.length; i++) {
+      var a = els.subscribeLinks[i];
+      a.href = a.getAttribute("data-subscribe") + query;
+    }
+    if (els.subscribeHint) {
+      var names = picked.map(function (f) { return f.label; });
+      var list = names.length > 1
+        ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1]
+        : names[0];
+      els.subscribeHint.textContent = picked.length
+        ? "Adds only " + list + " events."
+        : "Adds every SoCal dance.";
+    }
   }
 
   function showStatus(text, className) {
