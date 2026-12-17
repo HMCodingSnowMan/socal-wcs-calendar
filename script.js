@@ -661,7 +661,9 @@
     });
     summary.appendChild(top);
 
-    var place = [ev.venue || ev.location, ev.city].filter(Boolean).join(", ");
+    var spot = ev.venue || ev.location;
+    var sameCity = spot && ev.city && spot.trim().toLowerCase() === ev.city.trim().toLowerCase();
+    var place = (sameCity ? [spot] : [spot, ev.city]).filter(Boolean).join(", ");
     if (place) {
       var where = el("span", "event-line event-place");
       where.appendChild(pinIcon());

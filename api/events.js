@@ -31,6 +31,7 @@ const MAX_PAGES = 10;
 const LABELS = {
   classes: "classes",
   class: "classes",
+  workshop: "classes",
   social: "social",
   teaching: "teaching",
   hosting: "teaching",
