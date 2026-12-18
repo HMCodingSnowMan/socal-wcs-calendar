@@ -273,7 +273,6 @@ button {
   gap: 8px;
 }
 
-/* In the List view the arrows are hidden; keep the label centered. */
 .cal-nav .cal-label {
   grid-column: 2;
 }
@@ -329,16 +328,9 @@ button {
   color: var(--bg);
 }
 
-.when-filters .chip-btn[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-
 .view-btn:focus-visible,
 .nav-btn:focus-visible,
 .chip-btn:focus-visible,
-.list-more:focus-visible,
 .share-btn:focus-visible,
 .event-summary:focus-visible,
 .detail-link:focus-visible {
@@ -551,24 +543,6 @@ button {
   outline-offset: 2px;
 }
 
-.list-more {
-  display: block;
-  width: 100%;
-  min-height: 48px;
-  margin-top: 20px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--accent);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.list-more:disabled {
-  color: var(--muted);
-  cursor: default;
-}
-
 /* Month grid: one sheet with 1px gridlines, Sunday first. Phones get
    colored dots; 640px and up get bars and dot + "7:30p Title" lines. */
 
@@ -724,7 +698,7 @@ button {
 .month-bar.type-weekly { --bar: #2563eb; }
 .month-bar.type-monthly { --bar: #0f766e; }
 
-/* "+N more" popover */
+/* Day quick view: opens on a day click or "+N more" */
 
 .month-pop {
   position: absolute;
@@ -781,21 +755,38 @@ button {
   list-style: none;
 }
 
-.month-pop-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
+.month-pop-list {
+  gap: 10px;
 }
 
 .month-pop-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
   font-size: 0.875rem;
   line-height: 1.4;
 }
 
-.month-pop-item .month-item-title {
+.month-pop-text {
+  display: grid;
   min-width: 0;
+}
+
+.month-pop-title {
+  font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.month-pop-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.month-pop-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 
 .month-item-time {

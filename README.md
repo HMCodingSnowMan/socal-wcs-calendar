@@ -17,7 +17,7 @@ Vercel serverless function for the event data.
 | `subscribe.html`     | Counts "Add to my Google Calendar" taps, then opens Google   |
 | `subscribe-apple.html` | Counts "Add to my Apple Calendar" taps, then opens Apple Calendar |
 | `styles.css`         | Mobile-first styles with automatic light/dark mode           |
-| `script.js`          | List, week and month views, filters, sharing, highlights     |
+| `script.js`          | Day, week and month views, filters, sharing, highlights      |
 | `api/events.js`      | Serverless function that reads Google Calendar               |
 | `api/feed.js`        | Subscribable .ics feed of only the areas a visitor picked    |
 | `data/highlights.js` | Hand-edited list of upcoming highlights                      |
@@ -82,13 +82,16 @@ a `US Convention` or `International Convention` tag next to `Convention`.
 
 ### Views
 
-- **Week** (default under 768px wide): Monday to Sunday, grouped by day. Tap
-  a card for the note, class times, Directions, Info, and Add to Google
-  Calendar.
+- **Day** (default under 768px wide): one day at a time, starting today. The
+  arrows move a day back or forward. Tap a card for the note, class times,
+  Directions, Info, and Add to Google Calendar.
+- **Week**: Monday to Sunday, grouped by day, with the same cards.
 - **Month** (default on desktop): a Google Calendar style grid, Sunday to
   Saturday. Multi-day events are one bar per week row; other events are a
-  colored dot, short start time, and title. "+N more" opens a list of the day.
-  Phones show dots only. Click a day or bar to jump to that week.
+  colored dot, short start time, and title.
+  Phones show dots only. Clicking a day, a bar, or "+N more" opens a quick
+  view of that day: each dance with its city and times, plus "Show this day"
+  to open it in Day view.
 
 The selected filter chips are remembered in `localStorage`.
 

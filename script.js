@@ -13,13 +13,6 @@
   var FILTER_KEY = "socalwcs.filter"; // old single-area choice, read once to migrate
   var REGIONS_KEY = "socalwcs.regions";
   var EMPTY_TEXT = "No dances listed for this week yet. Check back Sunday.";
-  var LIST_CHUNK_DAYS = 28; // the List view loads four weeks at a time
-
-  var WHEN = [
-    { id: "any", label: "Any time" },
-    { id: "tonight", label: "Tonight" },
-    { id: "weekend", label: "This weekend" }
-  ];
 
   var FILTERS = [
     { id: "all", label: "All" },
@@ -56,7 +49,6 @@
     prev: document.getElementById("cal-prev"),
     next: document.getElementById("cal-next"),
     filters: document.getElementById("cal-filters"),
-    when: document.getElementById("cal-when"),
     subscribeLinks: document.querySelectorAll("[data-subscribe]"),
     subscribeHint: document.getElementById("subscribe-hint"),
     viewButtons: root.querySelectorAll(".view-btn")
@@ -276,20 +268,19 @@
   var link = readLink();
 
   var state = {
-    view: desktopQuery.matches ? "month" : "list",
+    view: desktopQuery.matches ? "month" : "day",
+    day: today,
     weekStart: mondayOf(today),
     month: today.slice(0, 7) + "-01",
     regions: readRegions(),
-    when: "any",
-    listChunks: 1,
     scrollTo: null,
     openEvent: null,
     linkedId: null // the shared event: shown whatever areas are picked
   };
   if (link) {
-    state.view = "week";
-    state.weekStart = mondayOf(link.day);
-    state.scrollTo = link.day;
+    // A shared event link opens its day in Day view, with the card open.
+    state.view = "day";
+    state.day = link.day;
     state.openEvent = link.id;
     state.linkedId = link.id;
   }
@@ -303,41 +294,6 @@
     });
   }
 
-  // First and last day the List view covers.
-  function listRange() {
-    if (state.when === "tonight") return [today, today];
-    if (state.when === "weekend") {
-      // The weekend runs Thursday through Sunday. From Thursday on, it starts today.
-      var dow = toDate(today).getUTCDay(); // Sunday = 0
-      if (dow === 0) return [today, today];
-      if (dow >= 4) return [today, addDays(today, 7 - dow)];
-      var thursday = addDays(today, 4 - dow);
-      return [thursday, addDays(thursday, 3)];
-    }
-    return [today, addDays(today, LIST_CHUNK_DAYS * state.listChunks - 1)];
-  }
-
-  // The API takes at most 100 days, so long ranges load in four-week pieces.
-  function loadMany(start, end) {
-    var parts = [];
-    for (var from = start; from <= end; from = addDays(from, LIST_CHUNK_DAYS)) {
-      var to = addDays(from, LIST_CHUNK_DAYS - 1);
-      parts.push(loadRange(from, to < end ? to : end));
-    }
-    return Promise.all(parts).then(function (lists) {
-      var seen = {};
-      var all = [];
-      lists.forEach(function (list) {
-        list.forEach(function (ev) {
-          if (seen[ev.id]) return; // a convention can overlap two pieces
-          seen[ev.id] = true;
-          all.push(ev);
-        });
-      });
-      return all;
-    });
-  }
-
   // ---- Shared UI ---------------------------------------------------------
 
   function renderToolbar() {
@@ -346,21 +302,14 @@
       btn.setAttribute("aria-pressed", String(btn.getAttribute("data-view") === state.view));
     }
 
-    var noun = state.view === "week" ? "week" : "month";
+    var noun = state.view;
     els.prev.setAttribute("aria-label", "Previous " + noun);
     els.next.setAttribute("aria-label", "Next " + noun);
-    // The List view scrolls instead of paging.
-    els.prev.hidden = els.next.hidden = state.view === "list";
 
-    if (state.view === "list") {
-      var range = listRange();
-      if (state.when === "tonight") {
-        els.label.textContent = "Tonight · " + fmt(today, { weekday: "short", month: "short", day: "numeric" });
-      } else if (state.when === "weekend") {
-        els.label.textContent = "This weekend · " + rangeLabel(range[0], range[1], false);
-      } else {
-        els.label.textContent = "Coming up";
-      }
+    if (state.view === "day") {
+      var dayLabel = fmt(state.day, { weekday: "short", month: "short", day: "numeric" });
+      if (state.day.slice(0, 4) !== today.slice(0, 4)) dayLabel += ", " + state.day.slice(0, 4);
+      els.label.textContent = dayLabel;
     } else if (state.view === "week") {
       var last = addDays(state.weekStart, 6);
       var label = rangeLabel(state.weekStart, last, false);
@@ -372,15 +321,6 @@
   }
 
   function renderFilters() {
-    els.when.textContent = "";
-    WHEN.forEach(function (w) {
-      var btn = el("button", "chip-btn", w.label);
-      btn.type = "button";
-      btn.setAttribute("data-when", w.id);
-      btn.setAttribute("aria-pressed", String(state.view === "list" && w.id === state.when));
-      els.when.appendChild(btn);
-    });
-
     els.filters.textContent = "";
     var areaLine = els.filters.appendChild(el("div", "filters"));
     var conventionLine = els.filters.appendChild(el("div", "filters"));
@@ -446,10 +386,8 @@
     var id = ++renderId;
     var start, end;
 
-    if (state.view === "list") {
-      var range = listRange();
-      start = range[0];
-      end = range[1];
+    if (state.view === "day") {
+      start = end = state.day;
     } else if (state.view === "week") {
       start = state.weekStart;
       end = addDays(start, 6);
@@ -464,14 +402,13 @@
       if (id === renderId && !keepContent) showStatus("Loading dances…", "cal-loading");
     }, 120);
 
-    var load = state.view === "list" ? loadMany(start, end) : loadRange(start, end);
-    load.then(
+    loadRange(start, end).then(
       function (events) {
         if (id !== renderId) return;
         window.clearTimeout(loading);
         els.body.removeAttribute("aria-busy");
         var visible = events.filter(matchesFilter);
-        if (state.view === "list") renderList(visible, start, end);
+        if (state.view === "day") renderDay(visible, start, end);
         else if (state.view === "week") renderWeek(visible, start, end);
         else renderMonth(visible, start, end);
       },
@@ -520,26 +457,17 @@
     return { list: list, keys: keys };
   }
 
-  function renderList(events, start, end) {
+  function renderDay(events, start, end) {
     els.body.textContent = "";
     var built = dayList(events, start, end);
-
     if (!built) {
-      var empty =
-        state.when === "tonight" ? "No dances listed for tonight."
-        : state.when === "weekend" ? "No dances listed for this weekend yet."
-        : "No dances listed yet. Check back Sunday.";
-      showStatus(empty, "empty");
-    } else {
-      els.body.appendChild(built.list);
+      showStatus(state.day === today ? "No dances listed for tonight." : "No dances listed for this day yet.", "empty");
+      state.openEvent = null;
+      return;
     }
-
-    if (state.when === "any") {
-      var more = el("button", "list-more", "Show the next 4 weeks");
-      more.type = "button";
-      more.setAttribute("data-list-more", "");
-      els.body.appendChild(more);
-    }
+    els.body.appendChild(built.list);
+    if (state.openEvent) openShared(state.openEvent);
+    state.openEvent = null;
   }
 
   function renderWeek(events, start, end) {
@@ -969,6 +897,11 @@
       cell.type = "button";
       cell.style.gridColumn = String(col + 1);
       cell.setAttribute("data-day", day);
+      // Clicking a day opens a quick view of its dances.
+      cell.setAttribute("data-more", day);
+      cell.setAttribute("aria-haspopup", "dialog");
+      cell.setAttribute("aria-expanded", "false");
+      cell._plan = plan;
       if (day.slice(0, 7) !== monthKey) cell.classList.add("is-outside");
       if (day === today) {
         cell.classList.add("is-today");
@@ -978,7 +911,7 @@
         "aria-label",
         fmt(day, { weekday: "long", month: "long", day: "numeric" }) +
           (count ? ", " + count + (count === 1 ? " dance" : " dances") : ", no dances") +
-          ". Show week."
+          ". Quick view."
       );
       row.appendChild(cell);
 
@@ -997,11 +930,15 @@
       var bar = el("button", "month-bar type-" + ev.type);
       bar.type = "button";
       bar.setAttribute("data-day", s.from);
+      bar.setAttribute("data-more", s.from);
+      bar.setAttribute("aria-haspopup", "dialog");
+      bar.setAttribute("aria-expanded", "false");
+      bar._plan = plans[days.indexOf(s.from)];
       bar.style.gridColumn = days.indexOf(s.from) + 1 + " / " + (days.indexOf(s.to) + 2);
       bar.style.gridRow = String(s.lane + 2);
       if (ev.firstDay < s.from) bar.classList.add("is-cont-left");
       if (ev.monthLast > s.to) bar.classList.add("is-cont-right");
-      bar.setAttribute("aria-label", ev.title + ", " + rangeLabel(ev.firstDay, ev.monthLast, true) + ". Show week.");
+      bar.setAttribute("aria-label", ev.title + ", " + rangeLabel(ev.firstDay, ev.monthLast, true) + ". Quick view.");
       bar.appendChild(el("span", "month-bar-title", ev.title));
       row.appendChild(bar);
     });
@@ -1053,7 +990,7 @@
     return btn;
   }
 
-  // ---- "+N more" popover -------------------------------------------------
+  // ---- Day quick view (day click or "+N more") -----------------------------
 
   function openPopover(btn) {
     var plan = btn._plan;
@@ -1075,15 +1012,24 @@
     top.appendChild(close);
     box.appendChild(top);
 
-    var list = el("ul", "month-pop-list");
-    plan.all.forEach(function (ev) {
-      var li = el("li");
-      li.appendChild(itemLine(ev, "month-pop-item"));
-      list.appendChild(li);
-    });
-    box.appendChild(list);
+    if (plan.all.length) {
+      var list = el("ul", "month-pop-list");
+      plan.all.forEach(function (ev) {
+        var li = el("li", "month-pop-item type-" + ev.type);
+        li.appendChild(dot(ev));
+        var text = el("span", "month-pop-text");
+        text.appendChild(el("span", "month-pop-title", ev.title));
+        var details = [ev.city, timeLine(ev)].filter(Boolean).join(" · ");
+        if (details) text.appendChild(el("span", "month-pop-time", details));
+        li.appendChild(text);
+        list.appendChild(li);
+      });
+      box.appendChild(list);
+    } else {
+      box.appendChild(el("p", "month-pop-empty", "No dances listed."));
+    }
 
-    var open = el("button", "month-pop-week", "Show this week");
+    var open = el("button", "month-pop-week", "Show this day");
     open.type = "button";
     open.setAttribute("data-day", plan.day);
     box.appendChild(open);
@@ -1145,33 +1091,15 @@
     var view = target.getAttribute("data-view");
     if (view) {
       if (view !== state.view) {
+        // Week and Month open on the day being looked at.
+        if (state.view === "day") {
+          state.weekStart = mondayOf(state.day);
+          state.month = state.day.slice(0, 7) + "-01";
+        }
         state.view = view;
-        state.when = "any";
         trackPage("/" + view);
         render();
       }
-      return;
-    }
-
-    var when = target.getAttribute("data-when");
-    if (when) {
-      // Tonight and This weekend live in the List view.
-      if (when !== state.when || state.view !== "list") {
-        if (when === "tonight") trackPage("/tonight");
-        else if (when === "weekend") trackPage("/this-weekend");
-        else if (state.view !== "list") trackPage("/list");
-        state.when = when;
-        state.view = "list";
-        render();
-      }
-      return;
-    }
-
-    if (target.hasAttribute("data-list-more")) {
-      state.listChunks++;
-      target.disabled = true;
-      target.textContent = "Loading…";
-      render(true);
       return;
     }
 
@@ -1193,17 +1121,19 @@
 
     var day = target.getAttribute("data-day");
     if (day) {
-      if (state.view !== "week") trackPage("/week");
-      state.view = "week";
-      state.weekStart = mondayOf(day);
-      state.scrollTo = day;
+      // A day in the month grid opens that day on its own.
+      trackPage("/day");
+      state.view = "day";
+      state.day = day;
       render();
       return;
     }
 
     if (target === els.prev || target === els.next) {
       var step = target === els.prev ? -1 : 1;
-      if (state.view === "week") {
+      if (state.view === "day") {
+        state.day = addDays(state.day, step);
+      } else if (state.view === "week") {
         state.weekStart = addDays(state.weekStart, 7 * step);
       } else {
         var d = toDate(state.month);
@@ -1218,10 +1148,8 @@
   window.addEventListener("hashchange", function () {
     var next = readLink();
     if (!next) return;
-    state.view = "week";
-    state.when = "any";
-    state.weekStart = mondayOf(next.day);
-    state.scrollTo = next.day;
+    state.view = "day";
+    state.day = next.day;
     state.openEvent = next.id;
     state.linkedId = next.id;
     render();
