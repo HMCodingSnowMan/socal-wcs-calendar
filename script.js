@@ -1158,7 +1158,7 @@
   root.hidden = false;
   render();
 
-  // ==== Highlights (sections are hidden in index.html for now) ============
+  // ==== Featured spots and Hans's Picks (data/highlights.js) ============
 
   // Dates are "YYYY-MM-DD". Parse as a local calendar date (no time zone shift).
   function parseDate(value) {
@@ -1167,11 +1167,9 @@
   }
 
   function formatDate(entry, options) {
-    var start = parseDate(entry.date);
-    var text = start.toLocaleDateString("en-US", options);
+    var text = parseDate(entry.date).toLocaleDateString("en-US", options);
     if (entry.endDate) {
-      var end = parseDate(entry.endDate);
-      text += " – " + end.toLocaleDateString("en-US", options);
+      text += " – " + parseDate(entry.endDate).toLocaleDateString("en-US", options);
     }
     return text;
   }
@@ -1181,67 +1179,70 @@
     return new Date(now.getFullYear(), now.getMonth(), now.getDate());
   }
 
-  // Entries for a tag, upcoming only (past events drop off automatically),
-  // sorted soonest first.
-  function entriesFor(tag) {
-    var all = Array.isArray(window.HIGHLIGHTS) ? window.HIGHLIGHTS : [];
-    var todayStart = startOfToday();
-    return all
+  function listOf(value) {
+    return Array.isArray(value) ? value.filter(Boolean) : [];
+  }
+
+  // Wrap a card in a link when the entry has one.
+  function linkWrap(entry, node) {
+    if (!entry.link) return node;
+    var a = el("a", "card-link");
+    a.href = entry.link;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.appendChild(node);
+    return a;
+  }
+
+  function renderFeatured() {
+    var section = document.getElementById("featured");
+    var list = document.getElementById("featured-list");
+    if (!section || !list) return;
+    var today = startOfToday();
+    var items = listOf(window.FEATURED).filter(function (e) {
+      return e.name && e.showFrom && e.showUntil &&
+        parseDate(e.showFrom) <= today && parseDate(e.showUntil) >= today;
+    });
+    list.textContent = "";
+    section.hidden = !items.length;
+
+    items.forEach(function (e) {
+      var card = el("article", "card card-featured");
+      card.appendChild(el("h3", "card-name", e.name));
+      var meta = [e.when, e.city].filter(Boolean).join(" · ");
+      if (meta) card.appendChild(el("p", "card-city", meta));
+      if (e.note) card.appendChild(el("p", "card-note", e.note));
+      list.appendChild(linkWrap(e, card));
+    });
+  }
+
+  function renderPicks() {
+    var section = document.getElementById("picks");
+    var list = document.getElementById("picks-list");
+    if (!section || !list) return;
+    var today = startOfToday();
+    var items = listOf(window.PICKS)
       .filter(function (e) {
-        if (!e || e.tag !== tag || !e.date) return false;
-        var last = parseDate(e.endDate || e.date);
-        return last >= todayStart;
+        return e.name && e.date && parseDate(e.endDate || e.date) >= today;
       })
       .sort(function (a, b) {
         return parseDate(a.date) - parseDate(b.date);
       });
-  }
-
-  function renderQuarter() {
-    var container = document.getElementById("quarter-list");
-    if (!container) return;
-    var items = entriesFor("quarter");
-    container.textContent = "";
-
-    if (!items.length) {
-      container.appendChild(el("p", "empty", "Nothing announced yet. Check back soon."));
-      return;
-    }
+    list.textContent = "";
+    section.hidden = !items.length;
 
     items.forEach(function (e) {
-      var card = el("article", "card");
+      var card = el("article", "card card-pick");
       card.appendChild(
         el("span", "card-date", formatDate(e, { weekday: "short", month: "short", day: "numeric" }))
       );
       card.appendChild(el("h3", "card-name", e.name));
       if (e.city) card.appendChild(el("p", "card-city", e.city));
       if (e.note) card.appendChild(el("p", "card-note", e.note));
-      container.appendChild(card);
+      list.appendChild(linkWrap(e, card));
     });
   }
 
-  function renderYear() {
-    var list = document.getElementById("year-list");
-    if (!list) return;
-    var items = entriesFor("year");
-    list.textContent = "";
-
-    if (!items.length) {
-      list.appendChild(el("li", "empty", "No dates saved yet."));
-      return;
-    }
-
-    items.forEach(function (e) {
-      var li = el("li");
-      li.appendChild(el("span", "list-date", formatDate(e, { month: "short", day: "numeric" })));
-      var info = el("span");
-      info.appendChild(el("strong", null, e.name));
-      if (e.city) info.appendChild(el("span", "list-city", e.city));
-      li.appendChild(info);
-      list.appendChild(li);
-    });
-  }
-
-  renderQuarter();
-  renderYear();
+  renderFeatured();
+  renderPicks();
 })();

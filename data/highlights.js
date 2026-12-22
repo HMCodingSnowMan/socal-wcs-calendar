@@ -1,50 +1,48 @@
 /*
- * Highlights shown below the calendar.
+ * Featured spots and Hans's Picks.
  *
- * Each entry:
- *   date     "YYYY-MM-DD"   (required) first day of the event
- *   endDate  "YYYY-MM-DD"   (optional) last day, for multi-day events
- *   name     "Event name"   (required)
- *   city     "City"         (optional)
- *   note     "Short note"   (optional, shown on quarter cards only)
- *   tag      "quarter" -> "Coming up this quarter" cards
- *            "year"    -> "Save the dates" list
+ * Both sections stay hidden on the site until they have at least one
+ * entry that's showing today, so leaving these lists empty is fine.
  *
- * Order doesn't matter; entries are sorted by date and past events are
- * hidden automatically.
+ * FEATURED: paid spots. Shown in a strip ABOVE the calendar, labelled
+ * "Featured", only between showFrom and showUntil (the dates they paid for).
+ *   name       "Event name"            (required)
+ *   when       "Mondays, 8 pm"         (optional) shown under the name
+ *   city       "Burbank"               (optional)
+ *   note       "Short line"            (optional)
+ *   link       "https://..."           (optional) where a tap goes
+ *   showFrom   "YYYY-MM-DD"            (required) first day it shows
+ *   showUntil  "YYYY-MM-DD"            (required) last day it shows
  *
- * !!! Everything below is PLACEHOLDER data. Replace it with real events. !!!
+ * PICKS: Hans's own picks, never paid. Shown UNDER the calendar,
+ * soonest first; each one drops off by itself once it's over.
+ *   date       "YYYY-MM-DD"            (required) the night, or first day
+ *   endDate    "YYYY-MM-DD"            (optional) last day, for weekends
+ *   name       "Event name"            (required)
+ *   city       "City"                  (optional)
+ *   note       "Why I'd go"            (optional)
+ *   link       "https://..."           (optional)
+ *
+ * Example entries are below, commented out. Copy one above the comment,
+ * fill it in, and remove the // at the start of each line.
  */
-window.HIGHLIGHTS = [
-  // ---- Coming up this quarter (PLACEHOLDERS) ----
-  {
-    date: "2026-11-21",
-    name: "[PLACEHOLDER] Saturday Night Social",
-    city: "Los Angeles",
-    note: "Placeholder entry. Replace with a real event.",
-    tag: "quarter"
-  },
-  {
-    date: "2026-12-12",
-    name: "[PLACEHOLDER] Holiday Workshop + Social",
-    city: "San Diego",
-    note: "Placeholder entry. Replace with a real event.",
-    tag: "quarter"
-  },
+window.FEATURED = [
+  // {
+  //   name: "Westie Pit",
+  //   when: "Mondays, 8 pm",
+  //   city: "Burbank",
+  //   note: "Lesson at 8, social till late.",
+  //   link: "https://instagram.com/",
+  //   showFrom: "2027-01-04",
+  //   showUntil: "2027-01-31"
+  // },
+];
 
-  // ---- Save the dates (PLACEHOLDERS) ----
-  {
-    date: "2027-02-12",
-    endDate: "2027-02-15",
-    name: "[PLACEHOLDER] Winter Convention",
-    city: "Orange County",
-    tag: "year"
-  },
-  {
-    date: "2027-06-04",
-    endDate: "2027-06-06",
-    name: "[PLACEHOLDER] Summer Weekend Event",
-    city: "Palm Springs",
-    tag: "year"
-  }
+window.PICKS = [
+  // {
+  //   date: "2027-01-16",
+  //   name: "Holiday Leftovers Social",
+  //   city: "Orange County",
+  //   note: "Best floor in OC and a great DJ lineup."
+  // },
 ];
