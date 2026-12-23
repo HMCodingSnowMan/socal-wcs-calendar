@@ -22,8 +22,7 @@
     { id: "sd", label: "SD" },
     { id: "oceanside", label: "Oceanside" },
     { id: "online", label: "Online" },
-    // These two get their own line. They are off until picked, and add to
-    // whatever areas are showing.
+    // These two get their own line.
     { id: "usconvention", label: "US Conventions", line: 2 },
     { id: "internationalconvention", label: "International Conventions", line: 2 }
   ];
@@ -263,26 +262,12 @@
   }
   var renderId = 0;
 
-  function isConventionId(id) {
-    return id === "usconvention" || id === "internationalconvention";
-  }
-
-  // The picked areas, without the convention chips. Empty = All.
-  function pickedAreas() {
-    return state.regions.filter(function (id) { return !isConventionId(id); });
-  }
-
-  // Same rules as matches() in api/feed.js.
   function matchesFilter(ev) {
     if (ev.id === state.linkedId) return true;
-    // Conventions only show when their own chip is on, even under All or
-    // when they're also tagged with an area.
-    if (hasTag(ev, "convention") || ev.normTags.some(isConventionId)) {
-      return state.regions.some(function (id) { return isConventionId(id) && hasTag(ev, id); });
-    }
-    var areas = pickedAreas();
-    if (!areas.length) return !hasTag(ev, "online");
-    return areas.some(function (id) { return hasTag(ev, id); });
+    if (!state.regions.length) return !hasTag(ev, "online");
+    return state.regions.some(function (id) {
+      return hasTag(ev, id);
+    });
   }
 
   // ---- Shared UI ---------------------------------------------------------
@@ -316,7 +301,7 @@
     var areaLine = els.filters.appendChild(el("div", "filters"));
     var conventionLine = els.filters.appendChild(el("div", "filters"));
     FILTERS.forEach(function (f) {
-      var on = f.id === "all" ? !pickedAreas().length : state.regions.indexOf(f.id) !== -1;
+      var on = f.id === "all" ? !state.regions.length : state.regions.indexOf(f.id) !== -1;
       var btn = el("button", "chip-btn", f.label);
       btn.type = "button";
       btn.setAttribute("data-filter", f.id);
@@ -326,16 +311,15 @@
     renderSubscribe();
   }
 
-  // The Add to calendar buttons follow the chips: they subscribe to a feed
-  // of what's picked (api/feed.js). "all" stands for every area.
+  // The Add to calendar buttons follow the area chips: with areas picked,
+  // they subscribe to a feed of just those areas (api/feed.js).
   function renderSubscribe() {
     var picked = FILTERS.filter(function (f) {
       return f.id !== "all" && state.regions.indexOf(f.id) !== -1;
     });
-    var ids = picked.map(function (f) { return f.id; });
-    var allAreas = !pickedAreas().length;
-    if (allAreas) ids.unshift("all");
-    var query = "?areas=" + ids.join(",");
+    var query = picked.length
+      ? "?areas=" + picked.map(function (f) { return f.id; }).join(",")
+      : "";
     for (var i = 0; i < els.subscribeLinks.length; i++) {
       var a = els.subscribeLinks[i];
       a.href = a.getAttribute("data-subscribe") + query;
@@ -345,11 +329,9 @@
       var list = names.length > 1
         ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1]
         : names[0];
-      els.subscribeHint.textContent = !picked.length
-        ? "Adds every SoCal dance. Conventions are left out."
-        : allAreas
-          ? "Adds every SoCal dance, plus " + list + "."
-          : "Adds only " + list + ".";
+      els.subscribeHint.textContent = picked.length
+        ? "Adds only " + list + "."
+        : "Adds every SoCal dance.";
     }
   }
 
@@ -1096,10 +1078,9 @@
 
     var filter = target.getAttribute("data-filter");
     if (filter) {
-      // Areas can be combined. All clears them, but leaves the convention
-      // chips as they are.
+      // Areas can be combined. All clears them.
       if (filter === "all") {
-        state.regions = state.regions.filter(isConventionId);
+        state.regions = [];
       } else {
         var at = state.regions.indexOf(filter);
         if (at === -1) state.regions = state.regions.concat(filter);

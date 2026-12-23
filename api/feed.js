@@ -5,13 +5,8 @@
  * Apple or Outlook. It holds only the events that match the area chips they
  * had picked on the site, using the same rules as the page:
  *
- *   - "all", or areas left out: every area, without Online events
+ *   - areas left out or empty: everything except Online events
  *   - otherwise: events tagged with any of the picked areas
- *   - conventions only when picked (usconvention, internationalconvention),
- *     even if they're also tagged with an area
- *
- * So "all,usconvention" is every dance plus US conventions, while
- * "usconvention" alone (from older subscriptions) is only those conventions.
  *
  * Covers the last 30 days and the next 365. Calendar apps re-download it on
  * their own schedule (Google every several hours to a day, Apple per its
@@ -29,7 +24,6 @@ const DAYS_AHEAD = 365;
 
 // Same ids and labels as the area chips in script.js.
 const AREAS = {
-  all: "All",
   la: "LA",
   valley: "Valley",
   oc: "OC",
@@ -41,8 +35,6 @@ const AREAS = {
   convention: "Conventions",
   online: "Online",
 };
-
-const CONVENTIONS = ["usconvention", "internationalconvention", "convention"];
 
 // Same as normTag in script.js: "Conventions" -> "convention".
 function normTag(tag) {
@@ -64,10 +56,7 @@ function readAreas(value) {
 
 function matches(ev, areas) {
   const tags = (ev.tags || []).map(normTag);
-  if (tags.some((t) => CONVENTIONS.indexOf(t) !== -1)) {
-    return areas.some((id) => CONVENTIONS.indexOf(id) !== -1 && tags.indexOf(id) !== -1);
-  }
-  if (!areas.length || areas.indexOf("all") !== -1) return tags.indexOf("online") === -1;
+  if (!areas.length) return tags.indexOf("online") === -1;
   return areas.some((id) => tags.indexOf(id) !== -1);
 }
 
@@ -154,7 +143,7 @@ function eventLines(ev, stamp) {
 }
 
 function buildCalendar(events, areas) {
-  const name = areas.length && areas.join() !== "all"
+  const name = areas.length
     ? `SoCal WCS Calendar (${areas.map((id) => AREAS[id]).join(", ")})`
     : "SoCal WCS Calendar";
   const stamp = utcStamp(Date.now());
