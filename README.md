@@ -71,7 +71,7 @@ the browser.
 | Tag                                | Effect                               |
 | ---------------------------------- | ------------------------------------ |
 | `LA`, `Valley`, `OC`, `SD`, `Oceanside` | Area filter chips               |
-| `Convention` or `Conventions`      | US or International Conventions chip, orange, pill |
+| `Convention` or `Conventions`      | US or International Conventions chip (hidden until turned on), orange, pill |
 | `Online`                           | Online chip only (hidden from "All") |
 | `Spotlight`, `Special Night`       | Purple, pill                         |
 | `Workshop`                         | Green                                |
@@ -101,14 +101,17 @@ The selected filter chips are remembered in `localStorage`.
 
 ### Subscribing to only some areas
 
-The Add to my Google / Apple Calendar buttons follow the area chips. With
-**All** selected they subscribe to the whole public Google Calendar, as
-before. With areas picked (say LA and OC), they subscribe to
-`/api/feed?areas=la,oc` instead, an .ics feed built from the same Google
-Calendar with only those events (last 30 days through the next year). The
-calendar is named after the picks, e.g. "SoCal WCS Calendar (LA, OC)".
+The Add to my Google / Apple Calendar buttons follow the chips. They subscribe
+to `/api/feed`, an .ics feed built from the Google Calendar (last 30 days
+through the next year). **All** uses `?areas=all`; LA and OC use
+`?areas=la,oc`, and that calendar is named "SoCal WCS Calendar (LA, OC)".
 
-Calendar apps poll feeds on their own schedule, so edits reach filtered
+Conventions are opt-in, on the page and in the feed. They show only when a
+convention chip is on, and they add to the areas showing: All plus US
+Conventions is `?areas=all,usconvention`. Anyone subscribed directly to the
+public Google Calendar still gets everything on it.
+
+Calendar apps poll feeds on their own schedule, so edits reach
 subscribers more slowly than the site: Google can take up to about a day,
 Apple follows its refresh setting.
 
