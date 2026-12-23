@@ -4,7 +4,11 @@ A public calendar of weekly West Coast Swing classes and socials across
 Southern California. It's built for phones, since most visitors arrive from an
 Instagram bio link.
 
-**Live site:** https://socal-wcs-calendar.vercel.app
+**Live site:** https://socalwcscalendar.com (Cloudflare Workers)
+
+The old address, https://socal-wcs-calendar.vercel.app, redirects there through
+`vercel.json`. Its `/api/feed` still answers directly so existing subscriptions
+keep updating, so keep the Vercel project and its key.
 
 ## How it works
 
