@@ -4,3 +4,8 @@ prompts/
 .env
 .env*.local
 .vercel/
+
+# Cloudflare (local secrets and state)
+.dev.vars
+.wrangler/
+node_modules/

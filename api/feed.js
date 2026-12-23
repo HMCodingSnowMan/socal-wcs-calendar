@@ -16,7 +16,8 @@
 
 const { fetchEvents, addDays } = require("./events");
 
-const SITE_URL = "https://socal-wcs-calendar.vercel.app";
+// On Cloudflare, src/worker.js sets SITE_URL to the address being used.
+const siteUrl = () => process.env.SITE_URL || "https://socal-wcs-calendar.vercel.app";
 const TIME_ZONE = "America/Los_Angeles";
 const DAYS_BACK = 30;
 const DAYS_AHEAD = 365;
@@ -81,11 +82,13 @@ function escapeText(text) {
 // Lines longer than 75 bytes are folded: CRLF plus a space. Never split a
 // multi-byte character.
 function fold(line) {
+  if (Buffer.byteLength(line) <= 75) return line;
   const out = [];
   let current = "";
   let bytes = 0;
   for (const ch of line) {
-    const size = Buffer.byteLength(ch);
+    const code = ch.codePointAt(0);
+    const size = code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
     if (bytes + size > (out.length ? 74 : 75)) {
       out.push(current);
       current = "";
@@ -116,7 +119,7 @@ function eventLines(ev, stamp) {
     ev.dj && `DJ: ${ev.dj}`,
     ev.info && `Info: ${ev.info}`,
   ].filter(Boolean);
-  const link = `${SITE_URL}/#event=${encodeURIComponent(ev.id)}&day=${firstDay}`;
+  const link = `${siteUrl()}/#event=${encodeURIComponent(ev.id)}&day=${firstDay}`;
   details.push(`More on the SoCal WCS Calendar: ${link}`);
 
   const lines = [

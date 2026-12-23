@@ -53,22 +53,38 @@ const offsetFormat = new Intl.DateTimeFormat("en-US", {
   timeZoneName: "longOffset",
 });
 
-const partsFormat = new Intl.DateTimeFormat("en-CA", {
-  timeZone: TIME_ZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
-
 // LA's UTC offset at an instant, as "-08:00" or "-07:00".
-function zoneOffset(date) {
-  const part = offsetFormat.formatToParts(date).find((p) => p.type === "timeZoneName");
+function lookUpOffset(ms) {
+  const part = offsetFormat.formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName");
   const m = /GMT([+-]\d{2})(?::?(\d{2}))?/.exec(part ? part.value : "");
   return m ? `${m[1]}:${m[2] || "00"}` : "-08:00";
+}
+
+// Time zone lookups are slow, and the feed needs thousands. So each month is
+// looked up once: its offset at the start and end and, if the clocks change
+// in between, the exact minute they do.
+const monthOffsets = new Map();
+
+function zoneOffset(date) {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth();
+  const key = year * 12 + month;
+  let entry = monthOffsets.get(key);
+  if (!entry) {
+    let low = Date.UTC(year, month, 1);
+    let high = Date.UTC(year, month + 1, 1);
+    entry = { before: lookUpOffset(low), after: lookUpOffset(high), change: high };
+    if (entry.before !== entry.after) {
+      while (high - low > 60000) {
+        const mid = Math.floor((low + high) / 120000) * 60000;
+        if (lookUpOffset(mid) === entry.before) low = mid;
+        else high = mid;
+      }
+      entry.change = high;
+    }
+    monthOffsets.set(key, entry);
+  }
+  return date.getTime() < entry.change ? entry.before : entry.after;
 }
 
 // Midnight in LA on a date, as RFC 3339. 08:00 UTC is midnight or 1 AM in LA,
@@ -93,11 +109,10 @@ function isRealDate(ymd) {
 function toLaIso(value) {
   const date = new Date(value);
   if (isNaN(date)) return value;
-  const p = {};
-  partsFormat.formatToParts(date).forEach((part) => {
-    p[part.type] = part.value;
-  });
-  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}${zoneOffset(date)}`;
+  const offset = zoneOffset(date);
+  const minutes = Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4, 6));
+  const shift = (offset[0] === "-" ? -minutes : minutes) * 60000;
+  return new Date(date.getTime() + shift).toISOString().slice(0, 19) + offset;
 }
 
 // ---- Description parsing ----------------------------------------------------

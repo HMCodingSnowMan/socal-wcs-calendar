@@ -1,0 +1,9 @@
+# Only these are published as page files; everything else stays private.
+/*
+!/index.html
+!/subscribe.html
+!/subscribe-apple.html
+!/styles.css
+!/script.js
+!/data
+!/data/highlights.js
