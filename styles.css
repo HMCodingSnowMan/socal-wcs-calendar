@@ -1043,6 +1043,31 @@ button {
   color: var(--pick);
 }
 
+.organizers {
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.organizers h2 {
+  margin-top: 0;
+}
+
+.organizers p,
+.organizers ul {
+  margin: 0 0 10px;
+}
+
+.organizers ul {
+  padding-left: 20px;
+}
+
+.organizers .btn {
+  max-width: 320px;
+  margin-top: 16px;
+}
+
 .section-sub {
   margin: -6px 0 12px;
   color: var(--muted);
