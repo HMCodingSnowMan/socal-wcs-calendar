@@ -1,6 +1,7 @@
 # Only these are published as page files; everything else stays private.
 /*
 !/index.html
+!/add-event.html
 !/subscribe.html
 !/subscribe-apple.html
 !/styles.css

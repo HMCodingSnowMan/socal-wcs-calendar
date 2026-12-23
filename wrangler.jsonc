@@ -10,6 +10,8 @@
   // Storage for the tap counts (src/stats.js).
   "durable_objects": { "bindings": [{ "name": "TAPS", "class_name": "TapCounter" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TapCounter"] }],
+  // Emails Hans about sent-in events. The address is the secret "notifyemail".
+  "send_email": [{ "name": "EMAIL" }],
   // Name only, never the key. Stops a deploy if the Google key is missing
   // in Cloudflare (Settings > Variables and Secrets).
   "secrets": { "required": ["socalwcscalendar"] },

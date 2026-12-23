@@ -129,6 +129,17 @@ the free plan, and stores nothing about who tapped. Vercel doesn't have this.
 The page needs a password: the Cloudflare secret `statspassword`. Leave the
 username blank or type anything. To change the password, change the secret.
 
+### Events sent in by organizers
+
+`/add-event` (`add-event.html`) is a form for organizers. Each submission is
+emailed to Hans (`src/submissions.js`) and not stored anywhere on the site, so
+the email is the only copy. Nothing goes on the calendar by itself.
+
+The email needs three things in Cloudflare: socalwcscalendar.com onboarded for
+Email Sending, the receiving address verified under Destination Addresses, and
+that address saved as the Worker secret `notifyemail`. Without them the form
+tells the organizer it didn't send and points them to Instagram.
+
 ## Google API key setup
 
 1. In the [Google Cloud Console](https://console.cloud.google.com/), create

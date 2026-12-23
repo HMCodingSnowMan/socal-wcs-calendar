@@ -43,6 +43,15 @@ export class TapCounter extends DurableObject {
     );
   }
 
+  // Adds one unless today's tally has reached the limit.
+  underLimit(day, kind, item, limit) {
+    const row = this.ctx.storage.sql
+      .exec("SELECT n FROM taps WHERE day = ? AND kind = ? AND item = ?", day, kind, item).toArray()[0];
+    if (row && row.n >= limit) return false;
+    this.add(day, kind, item);
+    return true;
+  }
+
   totals(since) {
     const sql = this.ctx.storage.sql;
     return {
@@ -52,9 +61,9 @@ export class TapCounter extends DurableObject {
   }
 }
 
-const counter = (env) => env.TAPS.get(env.TAPS.idFromName("site"));
+export const counter = (env) => env.TAPS.get(env.TAPS.idFromName("site"));
 
-function todayLa() {
+export function todayLa() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(new Date());
@@ -170,7 +179,7 @@ export async function handleStats(request, env) {
 
   let events = [];
   let namesFailed = false;
-  if (rows.some((r) => r.kind !== "subscribe")) {
+  if (rows.some((r) => EVENT_KINDS.includes(r.kind))) {
     try {
       const from = first > since ? first : since;
       events = await fetchEvents(process.env.socalwcscalendar, addDays(from, -31), addDays(today, 400));

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fbf7f2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16131a" media="(prefers-color-scheme: dark)">
+  <title>Add your event | SoCal WCS Calendar</title>
+  <meta name="description" content="Send in a West Coast Swing dance or class for the SoCal WCS Calendar.">
+  <meta property="og:title" content="Add your event to the SoCal WCS Calendar">
+  <meta property="og:description" content="Run a West Coast Swing dance or class in Southern California? Send it in.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💃</text></svg>">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="form-page">
+    <p><a href="/">Back to the calendar</a></p>
+    <h1>Add your event</h1>
+
+    <form id="event-form" class="event-form" novalidate>
+      <p>Send me the details and I'll look them over before anything goes on the calendar.</p>
+
+      <label for="f-type">What are you sending?</label>
+      <select id="f-type" name="type">
+        <option>New event</option>
+        <option>Change to an event</option>
+        <option>Cancellation</option>
+      </select>
+
+      <label for="f-event">Event name</label>
+      <input id="f-event" name="event" maxlength="120" required>
+
+      <label for="f-venue">Venue and address</label>
+      <input id="f-venue" name="venue" maxlength="250" required>
+
+      <label for="f-dates">Date or dates</label>
+      <input id="f-dates" name="dates" maxlength="300" required aria-describedby="h-dates">
+      <p class="field-hint" id="h-dates">For example: Saturday, January 16, or every Tuesday starting January 5</p>
+
+      <label for="f-repeats">How often?</label>
+      <select id="f-repeats" name="repeats">
+        <option>One time</option>
+        <option>Weekly</option>
+        <option>Twice a month</option>
+        <option>Monthly</option>
+        <option>Something else</option>
+      </select>
+
+      <label for="f-classes">Class times <span class="optional">(optional)</span></label>
+      <input id="f-classes" name="classes" maxlength="300" aria-describedby="h-classes">
+      <p class="field-hint" id="h-classes">For example: 7:00 Beginner, 8:00 Intermediate</p>
+
+      <label for="f-social">Social dancing times <span class="optional">(optional)</span></label>
+      <input id="f-social" name="social" maxlength="200">
+
+      <label for="f-people">Teachers and DJ <span class="optional">(optional)</span></label>
+      <input id="f-people" name="people" maxlength="300">
+
+      <label for="f-link">Link to the event or flyer <span class="optional">(optional)</span></label>
+      <input id="f-link" name="link" type="url" inputmode="url" maxlength="400" placeholder="https://">
+
+      <label for="f-notes">Anything else? <span class="optional">(optional)</span></label>
+      <textarea id="f-notes" name="notes" rows="3" maxlength="1000"></textarea>
+
+      <label for="f-name">Your name</label>
+      <input id="f-name" name="name" maxlength="100" autocomplete="name" required>
+
+      <label for="f-contact">Your email or Instagram</label>
+      <input id="f-contact" name="contact" maxlength="150" autocapitalize="none" required aria-describedby="h-contact">
+      <p class="field-hint" id="h-contact">Only so I can ask you questions. It won't be on the calendar.</p>
+
+      <div class="visually-hidden" aria-hidden="true">
+        <label for="f-website">Leave this empty</label>
+        <input id="f-website" name="website" tabindex="-1" autocomplete="off">
+      </div>
+
+      <p class="form-error" id="form-error" role="alert" hidden></p>
+      <button class="btn btn-primary" id="form-send">Send</button>
+    </form>
+
+    <div id="form-done" tabindex="-1" hidden>
+      <p><strong>Got it, thank you!</strong> I'll look it over and message you if I have questions.</p>
+      <p><button type="button" class="btn btn-secondary" id="form-again">Send another</button></p>
+    </div>
+
+    <noscript><p>The form needs JavaScript. Please message me on Instagram instead.</p></noscript>
+    <p class="form-alt">Rather just message me? <a href="https://ig.me/m/hmhansome" target="_blank" rel="noopener">Message me on Instagram</a></p>
+  </main>
+
+  <script>
+    (function () {
+      var form = document.getElementById("event-form");
+      var done = document.getElementById("form-done");
+      var error = document.getElementById("form-error");
+      var send = document.getElementById("form-send");
+
+      function showError(text, field) {
+        error.textContent = text;
+        error.hidden = false;
+        if (field) {
+          field.setAttribute("aria-invalid", "true");
+          field.focus();
+        }
+      }
+
+      form.addEventListener("input", function (e) {
+        e.target.removeAttribute("aria-invalid");
+      });
+
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        error.hidden = true;
+
+        var link = form.elements.link;
+        link.value = link.value.trim();
+        if (link.value && !/^https?:\/\//i.test(link.value)) link.value = "https://" + link.value;
+
+        for (var i = 0; i < form.elements.length; i++) {
+          var field = form.elements[i];
+          if (field.required && !field.value.trim()) {
+            var label = form.querySelector('label[for="' + field.id + '"]');
+            return showError("Please fill in: " + label.textContent + ".", field);
+          }
+        }
+
+        var data = {};
+        new FormData(form).forEach(function (value, key) { data[key] = value; });
+        send.disabled = true;
+        send.textContent = "Sending…";
+
+        fetch("/api/submit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        })
+          .then(function (res) {
+            return res.json().then(function (body) {
+              if (!res.ok) throw { shown: body.error };
+              form.reset();
+              form.hidden = true;
+              done.hidden = false;
+              done.focus();
+            });
+          })
+          .catch(function (err) {
+            showError((err && err.shown) || "That didn't send. Your answers are still here, so please try again, or message me on Instagram.");
+          })
+          .then(function () {
+            send.disabled = false;
+            send.textContent = "Send";
+          });
+      });
+
+      document.getElementById("form-again").addEventListener("click", function () {
+        done.hidden = true;
+        form.hidden = false;
+        document.getElementById("f-event").focus();
+      });
+    })();
+  </script>
+</body>
+</html>
