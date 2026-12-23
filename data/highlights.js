@@ -5,7 +5,7 @@
  * entry that's showing today, so leaving these lists empty is fine.
  *
  * FEATURED: paid spots. Shown in a strip ABOVE the calendar, labelled
- * "Featured", only between showFrom and showUntil (the dates they paid for).
+ * "Sponsored", only between showFrom and showUntil (the dates they paid for).
  *   name       "Event name"            (required)
  *   when       "Mondays, 8 pm"         (optional) shown under the name
  *   city       "Burbank"               (optional)
