@@ -119,6 +119,16 @@ Apple follows its refresh setting.
 `data/highlights.js`. Both sections are currently hidden with the `hidden`
 attribute in `index.html`. Remove it to show them again.
 
+### Tap counts and the stats page
+
+https://socalwcscalendar.com/stats shows how often people tap the subscribe
+buttons and each event (open, Directions, Info, Add to Google Calendar,
+Share). `src/stats.js` keeps daily tallies in a Cloudflare Durable Object, on
+the free plan, and stores nothing about who tapped. Vercel doesn't have this.
+
+The page needs a password: the Cloudflare secret `statspassword`. Leave the
+username blank or type anything. To change the password, change the secret.
+
 ## Google API key setup
 
 1. In the [Google Cloud Console](https://console.cloud.google.com/), create

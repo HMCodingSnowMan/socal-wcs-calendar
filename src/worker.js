@@ -1,15 +1,19 @@
 /*
  * Cloudflare Worker entry point.
  *
- * Cloudflare serves the page files itself. Only /api/* reaches this file,
- * which runs the same handlers Vercel uses (api/events.js and api/feed.js)
- * and caches their answers at the edge.
+ * Cloudflare serves the page files itself. Only /api/* and /stats reach
+ * this file. It runs the same handlers Vercel uses (api/events.js and
+ * api/feed.js) and caches their answers at the edge. Tap counting and the
+ * stats page (src/stats.js) only exist here, not on Vercel.
  *
  * Note: Cloudflare's cache does nothing on the temporary workers.dev
  * address. It starts working once a custom domain is attached.
  */
 import events from "../api/events.js";
 import feed from "../api/feed.js";
+import { TapCounter, handleStats, handleTap } from "./stats.js";
+
+export { TapCounter };
 
 // Only the listed parameters reach the handler and the cache key, so junk
 // like ?fbclid=... can't create extra copies.
@@ -41,6 +45,9 @@ function forVisitor(response, isHead) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/tap") return handleTap(request, env);
+    if (url.pathname === "/stats") return handleStats(request, env);
+
     const route = ROUTES[url.pathname];
     if (!route) return new Response("Not found", { status: 404 });
 

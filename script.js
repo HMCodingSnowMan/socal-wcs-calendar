@@ -64,6 +64,20 @@
     return node;
   }
 
+  // Adds one to a tally for the stats page (src/stats.js). Nothing about the
+  // visitor is sent. Each thing counts once per page load.
+  var tapped = {};
+  function countTap(kind, item) {
+    var key = kind + " " + item;
+    if (tapped[key]) return;
+    tapped[key] = true;
+    try {
+      navigator.sendBeacon("/api/tap", JSON.stringify({ kind: kind, item: item }));
+    } catch (e) {
+      /* not supported or blocked */
+    }
+  }
+
   // Dates are "YYYY-MM-DD" strings. Math is done in UTC so DST and the
   // viewer's own time zone never shift a day.
   function toDate(ymd) {
@@ -556,11 +570,12 @@
     return "https://calendar.google.com/calendar/render?" + params.join("&");
   }
 
-  function linkButton(text, href) {
+  function linkButton(text, href, onTap) {
     var a = el("a", "detail-link", text);
     a.href = href;
     a.target = "_blank";
     a.rel = "noopener";
+    a.addEventListener("click", onTap);
     return a;
   }
 
@@ -610,8 +625,10 @@
     details.hidden = true;
     card.appendChild(details);
 
-    summary.addEventListener("click", function () {
+    summary.addEventListener("click", function (e) {
       var open = summary.getAttribute("aria-expanded") === "true";
+      // A shared link opens its card by itself; that isn't a tap.
+      if (!open && e.isTrusted) countTap("open", ev.id);
       if (!open && !details.firstChild) fillDetails(details, ev);
       summary.setAttribute("aria-expanded", String(!open));
       details.hidden = open;
@@ -644,13 +661,17 @@
       box.appendChild(dl);
     }
 
+    function tap(kind) {
+      return function () { countTap(kind, ev.id); };
+    }
+
     var links = el("div", "detail-links");
     if (ev.location) {
       links.appendChild(linkButton("Directions",
-        "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(ev.location)));
+        "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(ev.location), tap("directions")));
     }
-    if (ev.info) links.appendChild(linkButton("Info", ev.info));
-    links.appendChild(linkButton("Add to Google Calendar", googleCalendarLink(ev)));
+    if (ev.info) links.appendChild(linkButton("Info", ev.info, tap("info")));
+    links.appendChild(linkButton("Add to Google Calendar", googleCalendarLink(ev), tap("save")));
     links.appendChild(shareButton(ev));
     box.appendChild(links);
   }
@@ -708,6 +729,7 @@
     }
 
     btn.addEventListener("click", function () {
+      countTap("share", ev.id);
       var url = shareUrl(ev);
       if (navigator.share) {
         navigator.share({ title: ev.title, text: shareText(ev), url: url }).catch(function (err) {
@@ -1133,6 +1155,12 @@
       }
       render();
     }
+  });
+
+  Array.prototype.forEach.call(els.subscribeLinks, function (a) {
+    a.addEventListener("click", function () {
+      countTap("subscribe", a.getAttribute("data-subscribe") === "subscribe.html" ? "google" : "apple");
+    });
   });
 
   // Opening a shared link while the page is already open.

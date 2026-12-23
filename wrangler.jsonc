@@ -6,7 +6,10 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   // Page files are served from the repo root; .assetsignore keeps code private.
-  "assets": { "directory": ".", "run_worker_first": ["/api/*"] },
+  "assets": { "directory": ".", "run_worker_first": ["/api/*", "/stats"] },
+  // Storage for the tap counts (src/stats.js).
+  "durable_objects": { "bindings": [{ "name": "TAPS", "class_name": "TapCounter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TapCounter"] }],
   // Name only, never the key. Stops a deploy if the Google key is missing
   // in Cloudflare (Settings > Variables and Secrets).
   "secrets": { "required": ["socalwcscalendar"] },
