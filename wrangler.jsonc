@@ -7,5 +7,8 @@
   "compatibility_flags": ["nodejs_compat"],
   // Page files are served from the repo root; .assetsignore keeps code private.
   "assets": { "directory": ".", "run_worker_first": ["/api/*"] },
+  // Name only, never the key. Stops a deploy if the Google key is missing
+  // in Cloudflare (Settings > Variables and Secrets).
+  "secrets": { "required": ["socalwcscalendar"] },
   "observability": { "enabled": true }
 }
